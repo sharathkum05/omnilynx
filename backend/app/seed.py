@@ -14,7 +14,7 @@ SEED_TICKETS = [
     ("sofia@papertrail.org", "Feature request: dark mode", "Our night shift would love a dark theme for the dashboard.", "2026-12-15T21:30:00Z", "open", []),
     ("marcus@fieldnote.com", "Export to CSV is broken", "Clicking Export downloads an empty file. It worked last week.", "2026-12-21T11:20:00Z", "in_progress", ["export"]),
     ("priya@lumenlabs.dev", "How do I add a teammate?", "I would like to invite two colleagues but can't find the setting.", "2026-12-22T16:05:00Z", "open", []),
-    ("tom@harborfreight.example.com", "Change the billing address on our account", "We moved offices. Please tell me what you need from us to update the address.", "2026-12-18T13:00:00Z", "open", ["billing"]),
+    ("tom@harborline.example.com", "Change the billing address on our account", "We moved offices. Please tell me what you need from us to update the address.", "2026-12-18T13:00:00Z", "open", ["billing"]),
     ("elena@castlebank.example.com", "Possible security breach on our workspace", "We see sign-ins from a country where we have no staff. Please lock the workspace.", "2026-12-23T18:40:00Z", "in_progress", ["security"]),
     ("noah@studioseven.com", "Payment failed but my card is valid", "The renewal was declined. My bank says there is no problem on their side.", "2026-12-20T10:15:00Z", "open", ["billing"]),
     ("grace@openfarm.org", "Typo on the pricing page", "The Team plan says 'unlimted projects'.", "2026-12-14T09:00:00Z", "resolved", ["website"]),

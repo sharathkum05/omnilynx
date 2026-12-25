@@ -39,6 +39,7 @@ async def validation_error(_, exc: RequestValidationError) -> JSONResponse:
     general: list[str] = []
     for error in exc.errors():
         message = error["msg"].removeprefix("Value error, ")
+        message = message[:1].upper() + message[1:]
         # loc is ("body", "subject") or ("query", "status"); it has no field
         # name when the whole body is wrong, and a number for malformed JSON.
         name = error["loc"][1] if len(error["loc"]) > 1 else None
