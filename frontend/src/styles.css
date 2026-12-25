@@ -1,0 +1,364 @@
+:root {
+  --ink: #1c2430;
+  --muted: #5b6675;
+  --line: #dce1e7;
+  --panel: #ffffff;
+  --page: #f3f5f7;
+  --accent: #1f5f8b;
+  --danger: #a61b1b;
+  color: var(--ink);
+  background: var(--page);
+  font: 15px/1.5 system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid #b9c2cc;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.muted {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Layout */
+
+.app {
+  display: grid;
+  grid-template: auto 1fr / minmax(340px, 440px) 1fr;
+  height: 100dvh;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar h1 {
+  font-size: 18px;
+}
+
+.inbox {
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.detail {
+  overflow-y: auto;
+  padding: 28px 32px;
+}
+
+.detail > * {
+  max-width: 680px;
+}
+
+.placeholder {
+  padding: 32px 20px;
+  color: var(--muted);
+}
+
+.placeholder button {
+  margin-top: 12px;
+}
+
+/* Inbox */
+
+.filters {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.filters input {
+  grid-column: 1 / -1;
+}
+
+.filters > * {
+  min-width: 0;
+}
+
+.count {
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tickets {
+  list-style: none;
+}
+
+.ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 11px 16px;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.ticket:hover {
+  background: #f7f9fb;
+}
+
+.ticket[aria-current="true"] {
+  background: #e6f0f7;
+}
+
+.ticket:focus-visible {
+  outline-offset: -2px;
+}
+
+.ticket-subject,
+.ticket-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-subject {
+  font-weight: 600;
+}
+
+.ticket.resolved .ticket-subject {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.ticket-meta,
+.ticket-status {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ticket-status {
+  text-align: right;
+}
+
+.priority {
+  justify-self: end;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #e9ecf0;
+  color: #434d5a;
+}
+
+.priority.urgent {
+  background: #b42318;
+  color: #fff;
+}
+
+.priority.high {
+  background: #fde3c8;
+  color: #7a3a00;
+}
+
+.priority.medium {
+  background: #dfeaf3;
+  color: #1c4e72;
+}
+
+/* Detail and form */
+
+.back {
+  display: none;
+  margin-bottom: 16px;
+}
+
+h2 {
+  font-size: 22px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  margin: 28px 0 8px;
+  font-size: 15px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin: 20px 0;
+}
+
+.controls label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.controls select {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.message {
+  padding: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.tags form {
+  display: flex;
+  gap: 6px;
+}
+
+.tags input {
+  width: 130px;
+}
+
+.tag {
+  padding: 3px 4px 3px 10px;
+  background: #e4e8ed;
+  border-radius: 4px;
+}
+
+.tag button {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+}
+
+.suggestion {
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.suggestion .muted {
+  margin: 6px 0 12px;
+}
+
+.error {
+  margin: 14px 0;
+  padding: 10px 14px;
+  color: var(--danger);
+  background: #fdecec;
+  border: 1px solid #f1b8b8;
+  border-radius: 6px;
+}
+
+.inbox .error {
+  margin: 14px 16px;
+}
+
+.create {
+  display: grid;
+}
+
+.create label {
+  margin: 18px 0 4px;
+  font-weight: 600;
+}
+
+.create [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.field-error {
+  margin-top: 4px;
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+/* On a phone, show the inbox or the ticket, not both. */
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+
+  .inbox {
+    border-right: 0;
+  }
+
+  .detail {
+    padding: 20px 16px;
+  }
+
+  .app:not(.has-detail) .detail,
+  .app.has-detail .inbox {
+    display: none;
+  }
+
+  .back {
+    display: inline-block;
+  }
+}
