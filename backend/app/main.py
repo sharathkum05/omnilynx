@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -9,10 +10,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import db
 from .priority import assign_priority
-from .schemas import Priority, Status, Ticket, TicketCreate, TicketUpdate
+from .schemas import Priority, Status, Suggestion, Ticket, TicketCreate, TicketUpdate
 from .seed import seed_if_empty
+from .suggest import suggest
 
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+ROOT = Path(__file__).resolve().parents[2]
+FRONTEND_DIST = ROOT / "frontend" / "dist"
+
+load_dotenv(ROOT / ".env")
 
 
 @asynccontextmanager
@@ -77,6 +82,13 @@ def create_ticket(data: TicketCreate):
 @app.patch("/api/tickets/{ticket_id}", response_model=Ticket)
 def update_ticket(ticket_id: str, data: TicketUpdate):
     return _found(db.update_ticket(ticket_id, data.model_dump(exclude_unset=True)))
+
+
+@app.post("/api/tickets/{ticket_id}/suggest", response_model=Suggestion)
+def suggest_triage(ticket_id: str):
+    """Return a suggestion only. The agent applies it with a normal update."""
+    ticket = _found(db.get_ticket(ticket_id))
+    return suggest(ticket["subject"], ticket["body"])
 
 
 # Serve the built React app from the same process, so there is one thing to run.
