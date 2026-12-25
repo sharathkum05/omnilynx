@@ -1,4 +1,4 @@
-"""Keyword rules that give a new ticket its priority.
+"""Keyword rules that give a new ticket its priority and type.
 
 Levels are checked from most to least severe and the first match wins, so a
 ticket mentioning both "outage" and "feature request" is high.
@@ -44,6 +44,23 @@ PRIORITY_RULES: list[tuple[str, list[str]]] = [
 
 DEFAULT_PRIORITY = "medium"
 
+# What kind of ticket it is. Checked in order, like the priorities.
+TYPE_RULES: list[tuple[str, list[str]]] = [
+    ("request", [r"feature request", r"would be (nice|great)", r"feedback"]),
+    (
+        "incident",
+        [
+            *PRIORITY_RULES[0][1],  # everything that makes a ticket high priority
+            r"declined",
+            r"disappeared",
+            r"slow",
+        ],
+    ),
+    ("question", [r"question", r"how (do|can) i", r"(do|can|does) (you|we|i)", r"where (is|are)"]),
+]
+
+DEFAULT_TYPE = "request"
+
 # Used only when the LLM can't suggest tags.
 TAG_RULES: list[tuple[str, list[str]]] = [
     ("security", [r"security", r"hacked", r"phishing"]),
@@ -64,6 +81,7 @@ def _compile(rules: list[tuple[str, list[str]]]) -> list[tuple[str, re.Pattern[s
 
 
 _PRIORITY_PATTERNS = _compile(PRIORITY_RULES)
+_TYPE_PATTERNS = _compile(TYPE_RULES)
 _TAG_PATTERNS = _compile(TAG_RULES)
 
 
@@ -74,11 +92,16 @@ def _text(subject: str, body: str) -> str:
 
 
 def assign_priority(subject: str, body: str) -> str:
+    return _first_match(_PRIORITY_PATTERNS, subject, body) or DEFAULT_PRIORITY
+
+
+def assign_type(subject: str, body: str) -> str:
+    return _first_match(_TYPE_PATTERNS, subject, body) or DEFAULT_TYPE
+
+
+def _first_match(rules: list[tuple[str, re.Pattern[str]]], subject: str, body: str) -> str | None:
     text = _text(subject, body)
-    for priority, pattern in _PRIORITY_PATTERNS:
-        if pattern.search(text):
-            return priority
-    return DEFAULT_PRIORITY
+    return next((name for name, pattern in rules if pattern.search(text)), None)
 
 
 def match_tags(subject: str, body: str, limit: int = 3) -> list[str]:

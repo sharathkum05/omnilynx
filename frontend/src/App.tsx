@@ -1,188 +1,237 @@
-import { useCallback, useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { Toast } from "radix-ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   errorText,
+  listAgents,
   listTickets,
   updateTicket,
-  type Filters,
-  type Status,
+  type Agent,
   type Ticket,
+  type TicketChanges,
 } from "./api";
-import { AppSidebar, type View } from "./components/AppSidebar";
-import { CreateForm } from "./components/CreateForm";
+import { AppSidebar } from "./components/AppSidebar";
+import { CreateDialog } from "./components/CreateDialog";
 import { FilterBar } from "./components/FilterBar";
-import { TicketBoard } from "./components/TicketBoard";
-import { TicketDetail } from "./components/TicketDetail";
+import { agentOptions } from "./components/pickers";
+import { Summary } from "./components/Summary";
+import { TicketBoard, type GroupBy } from "./components/TicketBoard";
+import { TicketDialog } from "./components/TicketDialog";
 import { TicketList } from "./components/TicketList";
+import { Avatar } from "./components/ui/Avatar";
+import { Picker } from "./components/ui/menus";
+import { go, useRoute, type View } from "./route";
+import { filterTickets, inboxOrder, NO_FILTERS, ticketKey, type Filters } from "./tickets";
+import { WorkspaceContext } from "./workspace";
 
-const NO_FILTERS: Filters = { status: "", priority: "", q: "" };
-const SEARCH_DELAY_MS = 250;
+const TITLES: Record<View, string> = { summary: "Summary", board: "Board", list: "List" };
+const ME_KEY = "ticket-triage-agent";
 
 export function App() {
-  const [view, setView] = useState<View>("list");
-  const [filters, setFilters] = useState(NO_FILTERS);
-  const [search, setSearch] = useState("");
+  const { view, ticketId } = useRoute();
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
-  const [listError, setListError] = useState("");
-  const [moveError, setMoveError] = useState("");
-  const [refreshCount, setRefreshCount] = useState(0);
-  // The whole ticket, not just its ID, so it stays open when a change
-  // moves it out of the current filter.
-  const [selected, setSelected] = useState<Ticket | null>(null);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [chosenAgent, setChosenAgent] = useState(() => localStorage.getItem(ME_KEY));
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saves, setSaves] = useState(0);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [creating, setCreating] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const refresh = useCallback(() => setRefreshCount((count) => count + 1), []);
+  const me = agents.find((agent) => agent.id === chosenAgent)?.id ?? agents[0]?.id ?? "";
 
-  // Search after a pause in typing.
+  const load = useCallback(async () => {
+    try {
+      const [loadedTickets, loadedAgents] = await Promise.all([listTickets(), listAgents()]);
+      setTickets(loadedTickets);
+      setAgents(loadedAgents);
+      setLoadError("");
+    } catch (error) {
+      setLoadError(errorText(error));
+    }
+  }, []);
+
   useEffect(() => {
-    const timer = setTimeout(
-      () => setFilters((current) => (current.q === search ? current : { ...current, q: search })),
-      SEARCH_DELAY_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [search]);
+    load();
+  }, [load]);
 
-  // Aborting the previous request keeps a slow, older response from
-  // replacing a newer one.
-  useEffect(() => {
-    const controller = new AbortController();
-    listTickets(filters, controller.signal)
-      .then((result) => {
-        setTickets(result);
-        setListError("");
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setListError(errorText(error));
+  // The change shows at once and is saved behind it. Saves go out one at a
+  // time, so two quick changes to a ticket can't arrive in the wrong order.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(new Map<string, number>());
+  const update = useCallback(
+    (ticket: Ticket, changes: TicketChanges): Promise<boolean> => {
+      const replace = (change: (current: Ticket) => Ticket) =>
+        setTickets(
+          (all) => all && all.map((other) => (other.id === ticket.id ? change(other) : other)),
+        );
+      const waiting = (step: number) => {
+        const count = (pending.current.get(ticket.id) ?? 0) + step;
+        pending.current.set(ticket.id, count);
+        return count;
+      };
+
+      replace((current) => ({ ...current, ...changes }));
+      waiting(1);
+      const save = queue.current.then(async () => {
+        try {
+          const saved = await updateTicket(ticket.id, changes, me);
+          // A newer change is already on screen, so keep that one.
+          if (waiting(-1) === 0) replace(() => saved);
+          setSaves((count) => count + 1);
+          return true;
+        } catch (error) {
+          waiting(-1);
+          setSaveError(`${ticketKey(ticket.id)} wasn't changed. ${errorText(error)}`);
+          await load(); // back to what the server has
+          return false;
+        }
       });
-    return () => controller.abort();
-  }, [filters, refreshCount]);
-
-  const handleUpdated = useCallback(
-    (ticket: Ticket) => {
-      // The agent may have opened another ticket while this one was saving.
-      setSelected((current) => (current?.id === ticket.id ? ticket : current));
-      refresh();
+      queue.current = save;
+      return save;
     },
-    [refresh],
+    [load, me],
   );
 
-  function changeView(next: View) {
-    setView(next);
-    // The board shows every status, so a status filter would empty its columns.
-    if (next === "board") setFilters((current) => ({ ...current, status: "" }));
-  }
+  const open = useCallback((id: string) => go(view, id), [view]);
+  const workspace = useMemo(
+    () => ({ agents, me, saves, update, open }),
+    [agents, me, saves, update, open],
+  );
 
-  async function moveTicket(ticket: Ticket, status: Status) {
-    setMoveError("");
-    try {
-      handleUpdated(await updateTicket(ticket.id, { status }));
-    } catch (error) {
-      setMoveError(`"${ticket.subject}" wasn't moved. ${errorText(error)}`);
+  const openTicket = tickets?.find((ticket) => ticket.id === ticketId);
+  const dialogOpen = creating || openTicket !== undefined;
+
+  // C creates a ticket and / searches, unless the agent is typing.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement;
+      if (dialogOpen || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (target.matches("input, textarea") || target.closest("[role=menu]")) return;
+      if (event.key === "c") setCreating(true);
+      else if (event.key === "/") searchRef.current?.focus();
+      else return;
+      event.preventDefault();
     }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dialogOpen]);
+
+  function changeView(next: View) {
+    // The board shows every status, so a status filter would empty its columns.
+    if (next === "board") setFilters((current) => ({ ...current, status: [] }));
+    go(next);
   }
 
-  function handleCreated(ticket: Ticket) {
-    setCreating(false);
-    setSelected(ticket);
-    refresh();
-  }
+  // Back and Forward can also reach the board, so ignore a status filter there.
+  const activeFilters: Filters = view === "board" ? { ...filters, status: [] } : filters;
+  const shown = filterTickets(tickets ?? [], activeFilters).sort(inboxOrder);
 
-  function openTicket(ticket: Ticket) {
-    setCreating(false);
-    setSelected(ticket);
-  }
-
-  function closeTicket() {
-    // Send keyboard users back to the row they came from.
-    document.getElementById(`row-${selected?.id}`)?.focus();
-    setSelected(null);
-  }
-
-  function clearFilters() {
-    setFilters(NO_FILTERS);
-    setSearch("");
-  }
-
-  const hasFilters = Boolean(filters.status || filters.priority || search);
-  const panelOpen = creating || selected !== null;
-
-  const selectedId = creating ? undefined : selected?.id;
-
-  function renderTickets() {
-    if (tickets === null) return listError ? null : <p className="empty">Loading tickets…</p>;
-    if (tickets.length === 0) {
+  function renderView() {
+    if (tickets === null) return loadError ? null : <p className="empty">Loading tickets…</p>;
+    if (view === "summary") {
       return (
-        <div className="empty">
-          <p>
-            {hasFilters
-              ? "No tickets match these filters."
-              : "No tickets yet. Create one with New ticket."}
-          </p>
-          {hasFilters && <button onClick={clearFilters}>Clear filters</button>}
-        </div>
+        <Summary
+          tickets={tickets}
+          onShow={(next) => {
+            setFilters(next);
+            go("list");
+          }}
+        />
       );
     }
-    return view === "board" ? (
-      <TicketBoard
-        tickets={tickets}
-        selectedId={selectedId}
-        onSelect={openTicket}
-        onMove={moveTicket}
-      />
-    ) : (
-      <TicketList tickets={tickets} selectedId={selectedId} onSelect={openTicket} />
+    return (
+      <>
+        <FilterBar
+          filters={activeFilters}
+          count={shown.length}
+          searchRef={searchRef}
+          onChange={setFilters}
+          board={view === "board" ? { groupBy, onGroupBy: setGroupBy } : undefined}
+        />
+        {shown.length === 0 ? (
+          <p className="empty">
+            {tickets.length
+              ? "No tickets match these filters."
+              : "No tickets yet. Choose Create to add one."}
+          </p>
+        ) : view === "board" ? (
+          <TicketBoard tickets={shown} groupBy={groupBy} />
+        ) : (
+          <TicketList tickets={shown} />
+        )}
+      </>
     );
   }
 
   return (
-    <div className="shell">
-      <AppSidebar view={view} onViewChange={changeView} onCreate={() => setCreating(true)} />
+    <WorkspaceContext value={workspace}>
+      <Toast.Provider swipeDirection="right">
+        <div className="shell">
+          <AppSidebar view={view} onViewChange={changeView} onCreate={() => setCreating(true)} />
 
-      <div className={panelOpen ? "app panel-open" : "app"}>
-        <main className="inbox">
-          <header className="page-header">
-            <h1>Support tickets</h1>
-            <button className="primary" onClick={() => setCreating(true)}>
-              New ticket
-            </button>
-          </header>
-          <FilterBar
-            filters={filters}
-            search={search}
-            count={tickets?.length}
-            showStatus={view === "list"}
-            onSearch={setSearch}
-            onChange={(changes) => setFilters((current) => ({ ...current, ...changes }))}
-          />
-          {listError && (
-            <div className="error" role="alert">
-              {listError} <button onClick={refresh}>Try again</button>
-            </div>
-          )}
-          {moveError && (
-            <div className="error" role="alert">
-              {moveError} <button onClick={() => setMoveError("")}>Dismiss</button>
-            </div>
-          )}
-          {renderTickets()}
-        </main>
-
-        {panelOpen && (
-          <aside className="panel" aria-label={creating ? "New ticket" : "Ticket details"}>
-            {creating ? (
-              <CreateForm onCreated={handleCreated} onCancel={() => setCreating(false)} />
-            ) : (
-              selected && (
-                <TicketDetail
-                  key={selected.id}
-                  ticket={selected}
-                  onUpdated={handleUpdated}
-                  onClose={closeTicket}
-                />
-              )
+          {/* The key starts each view at the top, not at the last one's scroll position. */}
+          <main key={view} className="page">
+            <header className="page-header">
+              <div>
+                <p className="muted">Customer support</p>
+                <h1>{TITLES[view]}</h1>
+              </div>
+              <button className="primary end" onClick={() => setCreating(true)}>
+                <Plus size={17} aria-hidden /> Create
+              </button>
+              {me && (
+                <Picker
+                  name="Working as"
+                  className="me"
+                  value={me}
+                  options={agentOptions(agents)}
+                  onChange={(id) => {
+                    localStorage.setItem(ME_KEY, id);
+                    setChosenAgent(id);
+                  }}
+                >
+                  <Avatar agentId={me} size={34} />
+                </Picker>
+              )}
+            </header>
+            {loadError && (
+              <div className="error" role="alert">
+                {loadError} <button onClick={load}>Try again</button>
+              </div>
             )}
-          </aside>
+            {renderView()}
+          </main>
+        </div>
+
+        {openTicket && (
+          <TicketDialog key={openTicket.id} ticket={openTicket} onClose={() => go(view)} />
         )}
-      </div>
-    </div>
+        {creating && (
+          <CreateDialog
+            onCancel={() => setCreating(false)}
+            onCreated={(ticket) => {
+              setCreating(false);
+              setTickets((all) => [...(all ?? []), ticket]);
+              open(ticket.id);
+            }}
+          />
+        )}
+
+        <Toast.Root
+          className="toast"
+          type="foreground"
+          duration={8000}
+          open={saveError !== ""}
+          onOpenChange={(isOpen) => !isOpen && setSaveError("")}
+        >
+          <Toast.Description>{saveError}</Toast.Description>
+          <Toast.Close>Dismiss</Toast.Close>
+        </Toast.Root>
+        <Toast.Viewport className="toasts" />
+      </Toast.Provider>
+    </WorkspaceContext>
   );
 }

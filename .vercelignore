@@ -1,0 +1,16 @@
+.env
+.env.*
+.git
+.claude
+CLAUDE.md
+.vercel
+.venv
+venv
+__pycache__
+.pytest_cache
+node_modules
+dist
+*.db
+*.db-journal
+*.tsbuildinfo
+.DS_Store

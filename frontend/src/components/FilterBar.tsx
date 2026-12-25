@@ -1,61 +1,111 @@
-import { PRIORITIES, STATUSES, type Filters } from "../api";
-import { PRIORITY_LABELS, STATUS_LABELS } from "./labels";
+import { Search } from "lucide-react";
+import type { RefObject } from "react";
+import { hasFilters, NO_FILTERS, UNASSIGNED, type Filters } from "../tickets";
+import { useWorkspace } from "../workspace";
+import { PRIORITY_OPTIONS, STATUS_OPTIONS, TYPE_OPTIONS } from "./pickers";
+import type { GroupBy } from "./TicketBoard";
+import { Avatar, useAgentName } from "./ui/Avatar";
+import { FilterMenu, Picker } from "./ui/menus";
+
+const GROUPS: { value: GroupBy; text: string; label: string }[] = [
+  { value: "none", text: "None", label: "None" },
+  { value: "assignee", text: "Assignee", label: "Assignee" },
+  { value: "priority", text: "Priority", label: "Priority" },
+  { value: "type", text: "Type", label: "Type" },
+];
 
 interface Props {
   filters: Filters;
-  search: string;
-  count?: number;
-  /** The board already has a column per status, so it hides these tabs. */
-  showStatus: boolean;
-  onSearch: (value: string) => void;
-  onChange: (changes: Partial<Filters>) => void;
+  count: number;
+  searchRef: RefObject<HTMLInputElement | null>;
+  onChange: (filters: Filters) => void;
+  /** Only the board can be grouped. It also has a column per status, so no status filter. */
+  board?: { groupBy: GroupBy; onGroupBy: (groupBy: GroupBy) => void };
 }
 
-const STATUS_TABS = [
-  { value: "" as const, label: "All" },
-  ...STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] })),
-];
+export function FilterBar({ filters, count, searchRef, onChange, board }: Props) {
+  const { agents } = useWorkspace();
+  const name = useAgentName();
+  const set = (changes: Partial<Filters>) => onChange({ ...filters, ...changes });
+  const groupBy = GROUPS.find((group) => group.value === board?.groupBy);
 
-export function FilterBar({ filters, search, count, showStatus, onSearch, onChange }: Props) {
   return (
-    <>
-      {showStatus && (
-        <div className="status-tabs" role="group" aria-label="Filter by status">
-          {STATUS_TABS.map(({ value, label }) => (
-            <button
-              key={label}
-              aria-pressed={filters.status === value}
-              onClick={() => onChange({ status: value })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="toolbar">
+    <div className="toolbar">
+      <label className="search">
+        <Search size={16} aria-hidden />
         <input
+          ref={searchRef}
           type="search"
           aria-label="Search tickets"
-          placeholder="Search subject and message"
-          value={search}
-          onChange={(event) => onSearch(event.target.value)}
+          placeholder="Search tickets"
+          value={filters.q}
+          onChange={(event) => set({ q: event.target.value })}
         />
-        <select
-          aria-label="Filter by priority"
-          value={filters.priority}
-          onChange={(event) => onChange({ priority: event.target.value as Filters["priority"] })}
-        >
-          <option value="">Any priority</option>
-          {PRIORITIES.map((priority) => (
-            <option key={priority} value={priority}>
-              {PRIORITY_LABELS[priority]}
-            </option>
-          ))}
-        </select>
-        <span className="count" role="status">
-          {count !== undefined && `${count} ${count === 1 ? "ticket" : "tickets"}`}
-        </span>
+      </label>
+
+      <div className="avatar-filter" role="group" aria-label="Filter by assignee">
+        {[...agents.map((agent) => agent.id), UNASSIGNED].map((id) => {
+          const active = filters.assignee.includes(id);
+          return (
+            <button
+              key={id}
+              title={name(id)}
+              aria-label={name(id)}
+              aria-pressed={active}
+              onClick={() =>
+                set({
+                  assignee: active
+                    ? filters.assignee.filter((other) => other !== id)
+                    : [...filters.assignee, id],
+                })
+              }
+            >
+              <Avatar agentId={id} size={30} />
+            </button>
+          );
+        })}
       </div>
-    </>
+
+      {!board && (
+        <FilterMenu
+          name="Status"
+          values={filters.status}
+          options={STATUS_OPTIONS}
+          onChange={(status) => set({ status })}
+        />
+      )}
+      <FilterMenu
+        name="Priority"
+        values={filters.priority}
+        options={PRIORITY_OPTIONS}
+        onChange={(priority) => set({ priority })}
+      />
+      <FilterMenu
+        name="Type"
+        values={filters.type}
+        options={TYPE_OPTIONS}
+        onChange={(type) => set({ type })}
+      />
+      {hasFilters(filters) && (
+        <button className="quiet" onClick={() => onChange(NO_FILTERS)}>
+          Clear filters
+        </button>
+      )}
+
+      <span className="count" role="status">
+        {count} {count === 1 ? "ticket" : "tickets"}
+      </span>
+      {board && groupBy && (
+        <Picker
+          name="Group by"
+          className="filter"
+          value={groupBy.value}
+          options={GROUPS}
+          onChange={board.onGroupBy}
+        >
+          Group by: {groupBy.text}
+        </Picker>
+      )}
+    </div>
   );
 }

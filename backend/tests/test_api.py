@@ -25,6 +25,8 @@ def test_create_assigns_priority_and_defaults(client):
         "body": "All down",
         "status": "open",
         "priority": "high",
+        "type": "incident",
+        "assignee": None,
         "tags": [],
     }
 
@@ -90,6 +92,9 @@ def test_create_rejects_bad_input(client, changes, field):
         ({"priority": "critical"}, "priority"),
         ({"priority": "urgent"}, "priority"),  # merged into "high"; see the README
         ({"tags": [""]}, "tags"),
+        ({"type": "bug"}, "type"),
+        ({"subject": " "}, "subject"),
+        ({"assignee": "nobody"}, "assignee"),
     ],
 )
 def test_update_rejects_bad_input(client, make_ticket, changes, field):

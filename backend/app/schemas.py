@@ -11,8 +11,11 @@ from pydantic import (
     model_validator,
 )
 
+from .agents import AGENT_IDS
+
 Status = Literal["open", "in_progress", "resolved"]
 Priority = Literal["low", "medium", "high"]
+TicketType = Literal["incident", "question", "request"]
 
 MAX_TAGS = 10
 MAX_TAG_LENGTH = 30
@@ -21,6 +24,12 @@ MAX_TAG_LENGTH = 30
 def _required(value: str) -> str:
     if not value:
         raise ValueError("This field can't be empty")
+    return value
+
+
+def _known_agent(value: str) -> str:
+    if value not in AGENT_IDS:
+        raise ValueError("Choose someone on the team")
     return value
 
 
@@ -40,6 +49,7 @@ Subject = Annotated[
 Body = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=10_000), AfterValidator(_required)
 ]
+AgentId = Annotated[str, AfterValidator(_known_agent)]
 Tags = Annotated[list[str], AfterValidator(clean_tags)]
 
 
@@ -54,19 +64,45 @@ class TicketCreate(BaseModel):
 
 
 class TicketUpdate(BaseModel):
-    """Every field may be left out, but none may be null."""
+    """Every field may be left out. Only assignee may be null, meaning unassigned."""
 
     model_config = ConfigDict(extra="forbid")
 
+    subject: Subject = None
     status: Status = None
     priority: Priority = None
+    type: TicketType = None
+    assignee: AgentId | None = None
     tags: Tags = None
 
     @model_validator(mode="after")
     def _not_empty(self):
         if not self.model_fields_set:
-            raise ValueError("Send at least one of status, priority or tags")
+            raise ValueError("Send at least one of subject, status, priority, type, assignee or tags")
         return self
+
+
+class CommentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    body: Body
+
+
+class Agent(BaseModel):
+    id: str
+    name: str
+
+
+class Activity(BaseModel):
+    id: int
+    ticket_id: str
+    kind: Literal["created", "comment", "change"]
+    actor: str | None
+    created_at: str
+    body: str | None
+    field: str | None
+    old_value: str | None
+    new_value: str | None
 
 
 class Ticket(BaseModel):
@@ -77,6 +113,8 @@ class Ticket(BaseModel):
     created_at: str
     status: Status
     priority: Priority | None
+    type: TicketType
+    assignee: str | None
     tags: list[str]
 
 

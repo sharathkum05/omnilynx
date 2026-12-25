@@ -1,6 +1,6 @@
 import pytest
 
-from app.priority import assign_priority
+from app.priority import assign_priority, assign_type
 
 
 @pytest.mark.parametrize(
@@ -31,3 +31,16 @@ def test_matches_whole_words_only():
 
 def test_phrase_does_not_match_across_subject_and_body():
     assert assign_priority("Moving our site", "down the road") == "medium"
+
+
+@pytest.mark.parametrize(
+    ("subject", "body", "expected"),
+    [
+        ("Export is broken", "", "incident"),
+        ("Invoices", "How do I download one?", "question"),
+        ("Feature request", "The current page is slow to scan", "request"),
+        ("Change of address", "We moved offices", "request"),
+    ],
+)
+def test_each_type(subject, body, expected):
+    assert assign_type(subject, body) == expected

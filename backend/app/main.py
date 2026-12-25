@@ -1,16 +1,29 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import db
-from .priority import assign_priority
-from .schemas import Priority, Status, Suggestion, Ticket, TicketCreate, TicketUpdate
+from .agents import AGENTS
+from .priority import assign_priority, assign_type
+from .schemas import (
+    Activity,
+    Agent,
+    AgentId,
+    CommentCreate,
+    Priority,
+    Status,
+    Suggestion,
+    Ticket,
+    TicketCreate,
+    TicketUpdate,
+)
 from .seed import seed_if_empty
 from .suggest import suggest
 
@@ -22,12 +35,16 @@ load_dotenv(ROOT / ".env")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    db.init_db()
-    seed_if_empty()
+    with db.startup():
+        seed_if_empty()
     yield
 
 
 app = FastAPI(title="Ticket triage", lifespan=lifespan)
+
+
+# Who is making the change, for the history. See agents.py: this is not a login.
+Actor = Annotated[AgentId | None, Header(alias="X-Agent")]
 
 
 # Every error has the same shape: {"error": {"message": ..., "fields": {...}}}
@@ -76,13 +93,36 @@ def list_tickets(
 @app.post("/api/tickets", response_model=Ticket, status_code=201)
 def create_ticket(data: TicketCreate):
     return db.create_ticket(
-        **data.model_dump(), priority=assign_priority(data.subject, data.body)
+        **data.model_dump(),
+        priority=assign_priority(data.subject, data.body),
+        type=assign_type(data.subject, data.body),
     )
 
 
 @app.patch("/api/tickets/{ticket_id}", response_model=Ticket)
-def update_ticket(ticket_id: str, data: TicketUpdate):
-    return _found(db.update_ticket(ticket_id, data.model_dump(exclude_unset=True)))
+def update_ticket(ticket_id: str, data: TicketUpdate, actor: Actor = None):
+    return _found(db.update_ticket(ticket_id, data.model_dump(exclude_unset=True), actor))
+
+
+@app.get("/api/tickets/{ticket_id}/activity", response_model=list[Activity])
+def ticket_activity(ticket_id: str):
+    _found(db.get_ticket(ticket_id))
+    return db.list_activity(ticket_id)
+
+
+@app.post("/api/tickets/{ticket_id}/comments", response_model=Activity, status_code=201)
+def add_comment(ticket_id: str, data: CommentCreate, actor: Actor = None):
+    return _found(db.add_comment(ticket_id, data.body, actor))
+
+
+@app.get("/api/activity", response_model=list[Activity])
+def recent_activity(limit: Annotated[int, Query(ge=1, le=100)] = 20):
+    return db.list_activity(limit=limit)
+
+
+@app.get("/api/agents", response_model=list[Agent])
+def list_agents():
+    return AGENTS
 
 
 @app.post("/api/tickets/{ticket_id}/suggest", response_model=Suggestion)
