@@ -11,7 +11,8 @@ import {
   type Ticket,
   type TicketChanges,
 } from "../api";
-import { PRIORITY_LABELS, PriorityBadge, STATUS_LABELS } from "./labels";
+import { PRIORITY_LABELS, PriorityLabel, STATUS_LABELS } from "./labels";
+import { PanelHeader } from "./PanelHeader";
 
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -72,25 +73,27 @@ export function TicketDetail({ ticket, onUpdated, onClose }: Props) {
   const next = NEXT_STEP[ticket.status];
 
   return (
-    <article>
-      <button className="back" onClick={onClose}>
-        ← Back to inbox
-      </button>
-      <h2>{ticket.subject}</h2>
-      <p className="muted">
-        {ticket.id} · {ticket.customer_email} · {fullDate.format(new Date(ticket.created_at))}
-      </p>
+    <article className="panel-layout">
+      <PanelHeader title={`Ticket ${ticket.id}`} onClose={onClose} />
 
-      {error && (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      )}
+      <div className="panel-body">
+        {error && (
+          <div className="error" role="alert">
+            {error}
+          </div>
+        )}
 
-      <div className="controls">
-        <label>
-          Status
+        <h2>{ticket.subject}</h2>
+        <p className="sender">
+          <span>{ticket.customer_email}</span>
+          <time dateTime={ticket.created_at}>{fullDate.format(new Date(ticket.created_at))}</time>
+        </p>
+        <p className="message">{ticket.body}</p>
+
+        <div className="fields">
+          <label htmlFor="status">Status</label>
           <select
+            id="status"
             value={ticket.status}
             disabled={busy !== null}
             onChange={(event) => save({ status: event.target.value as Status })}
@@ -101,10 +104,10 @@ export function TicketDetail({ ticket, onUpdated, onClose }: Props) {
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Priority
+
+          <label htmlFor="priority">Priority</label>
           <select
+            id="priority"
             value={ticket.priority ?? ""}
             disabled={busy !== null}
             onChange={(event) => save({ priority: event.target.value as Priority })}
@@ -120,7 +123,65 @@ export function TicketDetail({ ticket, onUpdated, onClose }: Props) {
               </option>
             ))}
           </select>
-        </label>
+
+          <label htmlFor="new-tag">Tags</label>
+          <div className="tags">
+            {ticket.tags.map((tag) => (
+              <span className="tag" key={tag}>
+                {tag}
+                <button
+                  aria-label={`Remove tag ${tag}`}
+                  disabled={busy !== null}
+                  onClick={() => save({ tags: ticket.tags.filter((other) => other !== tag) })}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <form onSubmit={addTag}>
+              <input
+                id="new-tag"
+                placeholder="Add a tag"
+                value={newTag}
+                onChange={(event) => setNewTag(event.target.value)}
+              />
+              <button disabled={busy !== null || !newTag.trim()}>Add</button>
+            </form>
+          </div>
+        </div>
+
+        {suggestion ? (
+          <section className="suggestion" aria-label="Suggestion">
+            <p className="suggestion-values">
+              <PriorityLabel priority={suggestion.priority} />
+              {suggestion.tags.map((tag) => (
+                <span className="tag" key={tag}>
+                  {tag}
+                </span>
+              ))}
+            </p>
+            <p className="muted">
+              {suggestion.source === "llm"
+                ? "From the AI model. Check it before applying."
+                : "From the keyword rules, because the AI model isn't available."}
+            </p>
+            <div className="actions">
+              <button disabled={busy !== null} onClick={() => applySuggestion(suggestion)}>
+                Apply
+              </button>
+              <button className="quiet" disabled={busy !== null} onClick={() => setSuggestion(null)}>
+                Dismiss
+              </button>
+            </div>
+          </section>
+        ) : (
+          <button disabled={busy !== null} onClick={getSuggestion}>
+            {busy === "suggesting" ? "Suggesting…" : "Suggest priority and tags"}
+          </button>
+        )}
+      </div>
+
+      <footer className="panel-footer">
         <button
           className="primary"
           disabled={busy !== null}
@@ -128,63 +189,7 @@ export function TicketDetail({ ticket, onUpdated, onClose }: Props) {
         >
           {next.label}
         </button>
-      </div>
-
-      <p className="message">{ticket.body}</p>
-
-      <section>
-        <h3>Tags</h3>
-        <div className="tags">
-          {ticket.tags.map((tag) => (
-            <span className="tag" key={tag}>
-              {tag}
-              <button
-                aria-label={`Remove tag ${tag}`}
-                disabled={busy !== null}
-                onClick={() => save({ tags: ticket.tags.filter((other) => other !== tag) })}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-          <form onSubmit={addTag}>
-            <input
-              aria-label="New tag"
-              placeholder="Add a tag"
-              value={newTag}
-              onChange={(event) => setNewTag(event.target.value)}
-            />
-            <button disabled={busy !== null || !newTag.trim()}>Add</button>
-          </form>
-        </div>
-      </section>
-
-      <section>
-        <h3>Suggested triage</h3>
-        {suggestion ? (
-          <div className="suggestion">
-            <p>
-              <PriorityBadge priority={suggestion.priority} />{" "}
-              {suggestion.tags.length > 0 ? `Tags: ${suggestion.tags.join(", ")}` : "No tags"}
-            </p>
-            <p className="muted">
-              {suggestion.source === "llm"
-                ? "From the AI model. Check it before applying."
-                : "From the keyword rules, because the AI model isn't available."}
-            </p>
-            <button disabled={busy !== null} onClick={() => applySuggestion(suggestion)}>
-              Apply
-            </button>{" "}
-            <button disabled={busy !== null} onClick={() => setSuggestion(null)}>
-              Dismiss
-            </button>
-          </div>
-        ) : (
-          <button disabled={busy !== null} onClick={getSuggestion}>
-            {busy === "suggesting" ? "Suggesting…" : "Suggest priority and tags"}
-          </button>
-        )}
-      </section>
+      </footer>
     </article>
   );
 }

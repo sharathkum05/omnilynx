@@ -65,21 +65,28 @@ export function App() {
     setSelected(ticket);
   }
 
+  function closeTicket() {
+    // Send keyboard users back to the row they came from.
+    document.getElementById(`row-${selected?.id}`)?.focus();
+    setSelected(null);
+  }
+
   const hasFilters = Boolean(filters.status || filters.priority || search);
+  const panelOpen = creating || selected !== null;
 
   return (
-    <div className={`app ${selected || creating ? "has-detail" : ""}`}>
-      <header className="topbar">
-        <h1>Ticket triage</h1>
-        <button className="primary" onClick={() => setCreating(true)}>
-          New ticket
-        </button>
-      </header>
-
-      <section className="inbox" aria-label="Inbox">
+    <div className={panelOpen ? "app panel-open" : "app"}>
+      <main className="inbox">
+        <header className="page-header">
+          <h1>Support tickets</h1>
+          <button className="primary" onClick={() => setCreating(true)}>
+            New ticket
+          </button>
+        </header>
         <FilterBar
           filters={filters}
           search={search}
+          count={tickets?.length}
           onSearch={setSearch}
           onChange={(changes) => setFilters((current) => ({ ...current, ...changes }))}
         />
@@ -102,22 +109,24 @@ export function App() {
               : undefined
           }
         />
-      </section>
-
-      <main className="detail">
-        {creating ? (
-          <CreateForm onCreated={handleCreated} onCancel={() => setCreating(false)} />
-        ) : selected ? (
-          <TicketDetail
-            key={selected.id}
-            ticket={selected}
-            onUpdated={handleUpdated}
-            onClose={() => setSelected(null)}
-          />
-        ) : (
-          <p className="placeholder">Select a ticket to read it and set its status and priority.</p>
-        )}
       </main>
+
+      {panelOpen && (
+        <aside className="panel" aria-label={creating ? "New ticket" : "Ticket details"}>
+          {creating ? (
+            <CreateForm onCreated={handleCreated} onCancel={() => setCreating(false)} />
+          ) : (
+            selected && (
+              <TicketDetail
+                key={selected.id}
+                ticket={selected}
+                onUpdated={handleUpdated}
+                onClose={closeTicket}
+              />
+            )
+          )}
+        </aside>
+      )}
     </div>
   );
 }
