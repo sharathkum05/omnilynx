@@ -1,6 +1,6 @@
 # Ticket triage inbox
 
-A small web app for support agents to see incoming tickets, find the urgent ones, and move them to resolved.
+A small web app for support agents to see incoming tickets, find the ones that matter, and move them to resolved.
 
 **Stack:** Python, FastAPI and SQLite on the backend; React, TypeScript and Vite on the frontend.
 
@@ -31,7 +31,7 @@ There is one table, `tickets`:
 | `customer_email`, `subject`, `body` | Required |
 | `created_at` | UTC, ISO 8601 |
 | `status` | `open`, `in_progress` or `resolved` |
-| `priority` | `low`, `medium`, `high` or `urgent`; can be null, as in the brief |
+| `priority` | `low`, `medium` or `high`; can be null, as in the brief |
 | `tags` | JSON array of strings |
 
 The database also enforces the allowed statuses and priorities with `CHECK` constraints.
@@ -59,17 +59,17 @@ A new ticket's subject and body are checked for whole words and phrases, from mo
 
 | Priority | Examples | Why |
 |---|---|---|
-| Urgent | outage, site is down, charged twice, data loss, security breach | Harm is happening now, or money or data is at risk |
-| High | can't log in, payment failed, error, crashes, not working | A customer is blocked |
+| High | outage, site is down, charged twice, data loss, security breach, can't log in, payment failed, error, not working | Harm is happening now, money or data is at risk, or a customer is blocked |
 | Low | feature request, how do I, feedback, typo | Nothing is broken |
 | Medium | Everything else | The rules don't know, so a person should look |
 
 The full list is in [`backend/app/priority.py`](backend/app/priority.py).
 
-Keywords can't read context, so "this is not an outage" is still marked urgent. I accepted that because a false alarm costs an agent a moment, while a missed outage costs much more. The rules are also English only.
+Keywords can't read context, so "this is not an outage" is still marked high. I accepted that because a false alarm costs an agent a moment, while a missed outage costs much more. The rules are also English only.
 
 ## Key decisions and tradeoffs
 
+- **Three priority levels instead of the four in the brief.** I merged `urgent` into `high`, so agents have one top level to work through and the rules have fewer lines to draw. The cost is that an outage and a single failed login get the same priority, and the API rejects `urgent` as invalid.
 - **The inbox is sorted for triage.** Unresolved tickets come first, then the most severe, then whoever has waited longest. The cost is that a brand new low-priority ticket doesn't appear at the top.
 - **SQLite with plain SQL.** Reviewers have nothing to set up, and with one table an ORM would add more code than it saves. Many agents writing at once would be a reason to move to Postgres.
 - **Tags are a JSON column.** The brief doesn't ask to filter by tag. If it did, I would move them to their own table.

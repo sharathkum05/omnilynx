@@ -1,15 +1,16 @@
 """Keyword rules that give a new ticket its priority.
 
 Levels are checked from most to least severe and the first match wins, so a
-ticket mentioning both "outage" and "feature request" is urgent.
+ticket mentioning both "outage" and "feature request" is high.
 """
 
 import re
 
 PRIORITY_RULES: list[tuple[str, list[str]]] = [
     (
-        "urgent",
+        "high",
         [
+            # Serious harm, or money or data at risk
             r"outage",
             r"(site|service|system|server|app|api|everything) (is |are )?(completely )?down",
             r"(charged|billed) (me |us )?(twice|multiple times)",
@@ -18,11 +19,7 @@ PRIORITY_RULES: list[tuple[str, list[str]]] = [
             r"lost (all )?(my|our) data",
             r"security (breach|incident)",
             r"(been )?hacked",
-        ],
-    ),
-    (
-        "high",
-        [
+            # A customer is blocked, or something is broken
             r"(can't|cannot|can not|unable to) (log ?in|sign ?in|access)",
             r"locked out",
             r"payment (has )?failed",

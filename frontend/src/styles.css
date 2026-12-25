@@ -201,14 +201,9 @@ button.primary {
   color: #434d5a;
 }
 
-.priority.urgent {
+.priority.high {
   background: #b42318;
   color: #fff;
-}
-
-.priority.high {
-  background: #fde3c8;
-  color: #7a3a00;
 }
 
 .priority.medium {

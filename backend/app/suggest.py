@@ -19,8 +19,8 @@ SYSTEM_PROMPT = """\
 You triage customer support tickets. Suggest a priority and up to 3 tags.
 
 Priorities:
-- urgent: outage, data loss, security incident, or a customer charged wrongly
-- high: a customer is blocked or a core feature is broken
+- high: outage, data loss, security incident, a customer charged wrongly, a
+  customer who is blocked, or a broken core feature
 - medium: a normal request with no immediate harm
 - low: a question, feedback, or feature request
 

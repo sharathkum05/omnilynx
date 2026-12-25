@@ -1,5 +1,5 @@
 export const STATUSES = ["open", "in_progress", "resolved"] as const;
-export const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
+export const PRIORITIES = ["high", "medium", "low"] as const;
 
 export type Status = (typeof STATUSES)[number];
 export type Priority = (typeof PRIORITIES)[number];

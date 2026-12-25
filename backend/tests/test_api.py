@@ -24,7 +24,7 @@ def test_create_assigns_priority_and_defaults(client):
         "subject": "Outage",
         "body": "All down",
         "status": "open",
-        "priority": "urgent",
+        "priority": "high",
         "tags": [],
     }
 
@@ -34,7 +34,7 @@ def test_filters_combine(client, make_ticket):
     make_ticket("Outage in Rome", status="resolved")
     make_ticket("Paris office address")
 
-    assert subjects(client, status="open", priority="urgent", q="paris") == ["Outage in Paris"]
+    assert subjects(client, status="open", priority="high", q="paris") == ["Outage in Paris"]
 
 
 def test_search_covers_subject_and_body_and_treats_wildcards_literally(client, make_ticket):
@@ -46,12 +46,12 @@ def test_search_covers_subject_and_body_and_treats_wildcards_literally(client, m
 
 
 def test_inbox_order(client, make_ticket):
-    make_ticket("Resolved", priority="urgent", status="resolved")
+    make_ticket("Resolved", priority="high", status="resolved")
     make_ticket("Low", priority="low")
-    make_ticket("Urgent, waited longest", priority="urgent")
-    make_ticket("Urgent, newer", priority="urgent")
+    make_ticket("High, waited longest", priority="high")
+    make_ticket("High, newer", priority="high")
 
-    assert subjects(client) == ["Urgent, waited longest", "Urgent, newer", "Low", "Resolved"]
+    assert subjects(client) == ["High, waited longest", "High, newer", "Low", "Resolved"]
 
 
 def test_update_changes_only_the_fields_sent(client, make_ticket):
@@ -88,6 +88,7 @@ def test_create_rejects_bad_input(client, changes, field):
         ({"status": "closed"}, "status"),
         ({"status": None}, "status"),
         ({"priority": "critical"}, "priority"),
+        ({"priority": "urgent"}, "priority"),  # merged into "high"; see the README
         ({"tags": [""]}, "tags"),
     ],
 )

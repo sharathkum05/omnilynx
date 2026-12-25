@@ -64,15 +64,15 @@ def get_suggestion(client, ticket):
     return response.json()
 
 
-RULES_ANSWER = {"priority": "urgent", "tags": ["billing"], "source": "rules"}
+RULES_ANSWER = {"priority": "high", "tags": ["billing"], "source": "rules"}
 
 
 def test_uses_llm_answer_and_saves_nothing(client, make_ticket, llm):
     ticket = make_ticket("Charged twice", "Please refund me")
-    llm.text = json.dumps({"priority": "high", "tags": ["Refund", "billing", "card", "extra"]})
+    llm.text = json.dumps({"priority": "medium", "tags": ["Refund", "billing", "card", "extra"]})
 
     assert get_suggestion(client, ticket) == {
-        "priority": "high",
+        "priority": "medium",
         "tags": ["refund", "billing", "card"],
         "source": "llm",
     }

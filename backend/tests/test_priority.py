@@ -6,8 +6,8 @@ from app.priority import assign_priority
 @pytest.mark.parametrize(
     ("subject", "body", "expected"),
     [
-        ("Outage", "Nobody can work", "urgent"),
-        ("Billing", "I was charged twice", "urgent"),
+        ("Outage", "Nobody can work", "high"),
+        ("Billing", "I was charged twice", "high"),
         ("Can't log in", "Please help", "high"),
         ("Feature request: dark mode", "Thanks", "low"),
         ("Change of address", "We moved offices", "medium"),
@@ -18,7 +18,7 @@ def test_each_level(subject, body, expected):
 
 
 def test_most_severe_match_wins():
-    assert assign_priority("Feature request", "Also, there is an outage") == "urgent"
+    assert assign_priority("Feature request", "Also, there is an outage") == "high"
 
 
 def test_ignores_case_and_curly_apostrophes():

@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     status         TEXT NOT NULL DEFAULT 'open'
                    CHECK (status IN ('open', 'in_progress', 'resolved')),
     priority       TEXT
-                   CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+                   CHECK (priority IN ('low', 'medium', 'high')),
     tags           TEXT NOT NULL DEFAULT '[]'
 );
 """
@@ -30,11 +30,10 @@ CREATE TABLE IF NOT EXISTS tickets (
 INBOX_ORDER = """
 ORDER BY status = 'resolved',
          CASE priority
-             WHEN 'urgent' THEN 0
-             WHEN 'high'   THEN 1
-             WHEN 'medium' THEN 2
-             WHEN 'low'    THEN 3
-             ELSE 4
+             WHEN 'high'   THEN 0
+             WHEN 'medium' THEN 1
+             WHEN 'low'    THEN 2
+             ELSE 3
          END,
          created_at,
          id

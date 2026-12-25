@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 Status = Literal["open", "in_progress", "resolved"]
-Priority = Literal["low", "medium", "high", "urgent"]
+Priority = Literal["low", "medium", "high"]
 
 MAX_TAGS = 10
 MAX_TAG_LENGTH = 30

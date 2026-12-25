@@ -7,7 +7,6 @@ export const STATUS_LABELS: Record<Status, string> = {
 };
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
-  urgent: "Urgent",
   high: "High",
   medium: "Medium",
   low: "Low",
