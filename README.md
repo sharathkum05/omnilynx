@@ -70,9 +70,11 @@ Keywords can't read context, so "this is not an outage" is still marked high. I 
 ## Key decisions and tradeoffs
 
 - **Three priority levels instead of the four in the brief.** I merged `urgent` into `high`, so agents have one top level to work through and the rules have fewer lines to draw. The cost is that an outage and a single failed login get the same priority, and the API rejects `urgent` as invalid.
+- **Two views of the same tickets.** The list is best for finding what to do next. The board has a column per status, and dragging a card changes its status. Dragging needs a mouse, so the same change can also be made in the ticket panel.
 - **The inbox is sorted for triage.** Unresolved tickets come first, then the most severe, then whoever has waited longest. The cost is that a brand new low-priority ticket doesn't appear at the top.
 - **SQLite with plain SQL.** Reviewers have nothing to set up, and with one table an ORM would add more code than it saves. Many agents writing at once would be a reason to move to Postgres.
 - **Tags are a JSON column.** The brief doesn't ask to filter by tag. If it did, I would move them to their own table.
+- **Mostly plain CSS.** Tailwind and Framer Motion are there only for the sidebar, which is adapted from an existing component. If the app grew, I would pick one styling approach.
 - **The server owns validation.** The form shows the server's messages instead of repeating the rules in React. The cost is one request to find out about a mistake.
 - **One process serves the API and the built frontend.** That keeps setup short and avoids CORS.
 - **The list isn't paginated.** That is fine for hundreds of tickets, but not for 100,000.
@@ -96,6 +98,10 @@ The tests run the real SDK against a local stand-in server, including a real tim
 3. Logins, ticket assignment, and a history of who changed what.
 4. A labelled set of tickets to measure how often the rules and the LLM are right.
 5. Frontend tests for the main flow.
+
+## Credits
+
+The sidebar is adapted from [Sidebar by Manu Arora](https://21st.dev/@manuarora700/components/sidebar). The changes are listed at the top of [`sidebar.tsx`](frontend/src/components/ui/sidebar.tsx).
 
 ## Time spent
 

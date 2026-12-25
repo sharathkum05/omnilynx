@@ -169,7 +169,11 @@ export function TicketDetail({ ticket, onUpdated, onClose }: Props) {
               <button disabled={busy !== null} onClick={() => applySuggestion(suggestion)}>
                 Apply
               </button>
-              <button className="quiet" disabled={busy !== null} onClick={() => setSuggestion(null)}>
+              <button
+                className="quiet"
+                disabled={busy !== null}
+                onClick={() => setSuggestion(null)}
+              >
                 Dismiss
               </button>
             </div>

@@ -5,6 +5,8 @@ interface Props {
   filters: Filters;
   search: string;
   count?: number;
+  /** The board already has a column per status, so it hides these tabs. */
+  showStatus: boolean;
   onSearch: (value: string) => void;
   onChange: (changes: Partial<Filters>) => void;
 }
@@ -14,20 +16,22 @@ const STATUS_TABS = [
   ...STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] })),
 ];
 
-export function FilterBar({ filters, search, count, onSearch, onChange }: Props) {
+export function FilterBar({ filters, search, count, showStatus, onSearch, onChange }: Props) {
   return (
     <>
-      <div className="status-tabs" role="group" aria-label="Filter by status">
-        {STATUS_TABS.map(({ value, label }) => (
-          <button
-            key={label}
-            aria-pressed={filters.status === value}
-            onClick={() => onChange({ status: value })}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {showStatus && (
+        <div className="status-tabs" role="group" aria-label="Filter by status">
+          {STATUS_TABS.map(({ value, label }) => (
+            <button
+              key={label}
+              aria-pressed={filters.status === value}
+              onClick={() => onChange({ status: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="toolbar">
         <input
           type="search"
