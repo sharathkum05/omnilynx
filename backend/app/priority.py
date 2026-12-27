@@ -1,32 +1,60 @@
 """Keyword rules that give a new ticket its priority and type.
 
+- high: the customer can't use the product at all, money or data is at risk, or
+  a deadline such as a launch is close
+- medium: part of the product has a problem, or nothing below matches
+- low: nothing is wrong, so it can wait
+
 Levels are checked from most to least severe and the first match wins, so a
 ticket mentioning both "outage" and "feature request" is high.
 """
 
 import re
 
+SERIOUS = [
+    # Nobody can use it
+    r"outage",
+    r"(site|service|system|server|app|api|everything) (is |are )?(completely )?down",
+    # This customer can't get in
+    r"(can't|cannot|can not|unable to) (log ?in|sign ?in|access)",
+    r"locked out",
+    # Money
+    r"(charged|billed) (me |us )?(twice|two times|multiple times)",
+    r"double[- ](charged|billed|payment)",
+    r"duplicate (payment|charge|bill|invoice)s?",
+    r"payment (has )?failed",
+    # Data and security
+    r"data loss",
+    r"lost (all )?(my|our) (data|files)",
+    r"(data|files) (have |has )?(all )?disappeared",
+    r"security (breach|incident)",
+    r"(been )?hacked",
+]
+
+# A real deadline is close. "Launch" alone isn't enough: "the app won't launch"
+# is a bug. "Urgent" and "ASAP" aren't here, because they don't say what is due.
+TIME_SENSITIVE = [
+    r"(prod|production|product|our) (launch|release|deploy|deployment)",
+    r"we (launch|are launching|need to launch|release|are releasing|need to release)",
+    r"we're (launching|releasing)",
+    r"launch(es|ing)? (is )?(today|tonight|tomorrow|this week|next week)",
+    r"(go|goes|going) live",
+    r"go-live",
+    r"deadline",
+    r"(by|before|due|need (this|it)) (today|tonight|tomorrow|eod|(the )?end of (the )?day)",
+    r"time[- ]sensitive",
+]
+
 PRIORITY_RULES: list[tuple[str, list[str]]] = [
+    ("high", [*SERIOUS, *TIME_SENSITIVE]),
     (
-        "high",
+        "medium",
         [
-            # Serious harm, or money or data at risk
-            r"outage",
-            r"(site|service|system|server|app|api|everything) (is |are )?(completely )?down",
-            r"(charged|billed) (me |us )?(twice|multiple times)",
-            r"double[- ](charged|billed)",
-            r"data loss",
-            r"lost (all )?(my|our) data",
-            r"security (breach|incident)",
-            r"(been )?hacked",
-            # A customer is blocked, or something is broken
-            r"(can't|cannot|can not|unable to) (log ?in|sign ?in|access)",
-            r"locked out",
-            r"payment (has )?failed",
             r"errors?",
             r"crash(es|ed|ing)?",
             r"(not|isn't|stopped) working",
             r"broken",
+            r"slow",
         ],
     ),
     (
@@ -42,6 +70,7 @@ PRIORITY_RULES: list[tuple[str, list[str]]] = [
     ),
 ]
 
+# The rules don't know, so a person should look.
 DEFAULT_PRIORITY = "medium"
 
 # What kind of ticket it is. Checked in order, like the priorities.
@@ -50,10 +79,10 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (
         "incident",
         [
-            *PRIORITY_RULES[0][1],  # everything that makes a ticket high priority
+            *SERIOUS,  # but not a deadline, which isn't a fault
+            *PRIORITY_RULES[1][1],  # medium: part of the product has a problem
             r"declined",
             r"disappeared",
-            r"slow",
         ],
     ),
     ("question", [r"question", r"how (do|can) i", r"(do|can|does) (you|we|i)", r"where (is|are)"]),

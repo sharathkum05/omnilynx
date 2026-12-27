@@ -19,10 +19,10 @@ SYSTEM_PROMPT = """\
 You triage customer support tickets. Suggest a priority and up to 3 tags.
 
 Priorities:
-- high: outage, data loss, security incident, a customer charged wrongly, a
-  customer who is blocked, or a broken core feature
-- medium: a normal request with no immediate harm
-- low: a question, feedback, or feature request
+- high: the customer can't use the product at all, money or data is at risk, or
+  a real deadline such as a production launch is close
+- medium: part of the product has a problem, or a normal request
+- low: nothing is wrong, such as feedback, a typo or a feature request
 
 Tags are short, lowercase topics such as billing, login or mobile.
 
