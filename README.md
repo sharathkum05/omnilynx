@@ -28,6 +28,8 @@ Open http://localhost:8000. The first start creates the database and loads 20 sa
 
 Run the tests with `make test`.
 
+To try the app with 100,000 tickets, run `make run-large` and open http://localhost:8001. The tickets are made up and go in their own file, `backend/tickets-100k.db`, so your normal database isn't touched. Making them takes a few seconds the first time.
+
 **Optional:** to get suggestions from an LLM, copy `.env.example` to `.env`, add an Anthropic API key, and restart. Everything works without a key.
 
 ## Hosting
@@ -64,13 +66,15 @@ There are two tables. `tickets` holds the current state:
 
 The UI shows `t_001` as `SUP-1`, which is easier to say and search for.
 
-The database also enforces the allowed statuses and priorities with `CHECK` constraints.
+The database also enforces the allowed statuses and priorities with `CHECK` constraints. It computes a few extra columns itself, such as a number for each priority, so that every sort order has an index. An older database gets these columns the next time the app starts.
 
 ## API
 
 | Request | What it does |
 |---|---|
-| `GET /api/tickets?status=&priority=&q=` | Lists tickets. Leave out any filter you don't need; the rest combine with AND. |
+| `GET /api/tickets` | One page of tickets, and a `next_cursor` for the page after it |
+| `GET /api/tickets/counts` | How many tickets there are of each status, priority, type and assignee |
+| `GET /api/tickets/{id}` | One ticket |
 | `POST /api/tickets` | Creates a ticket from `customer_email`, `subject` and `body` |
 | `PATCH /api/tickets/{id}` | Changes `subject`, `status`, `priority`, `type`, `assignee` or `tags`; fields left out stay the same |
 | `GET /api/tickets/{id}/activity` | The ticket's comments and changes, newest first |
@@ -78,6 +82,13 @@ The database also enforces the allowed statuses and priorities with `CHECK` cons
 | `GET /api/activity?limit=` | Recent activity across all tickets |
 | `GET /api/agents` | The support team |
 | `POST /api/tickets/{id}/suggest` | Suggests a priority and up to 3 tags without saving them |
+
+The list and the counts take the filters `status`, `priority`, `type`, `assignee` and `q`. Repeat a filter to allow several values, such as `status=open&status=in_progress`. Use `priority=none` and `assignee=unassigned` for empty fields. The list also takes:
+
+- `sort`: `inbox` (the default), `key`, `type`, `subject`, `status`, `priority`, `assignee`, `customer` or `received`; add `descending=true` to reverse it
+- `limit`: 1 to 100, 50 by default
+- `page`: a page number, starting at 1
+- `cursor`: instead of `page`, the last response's `next_cursor` with the same filters and sort. It is null on the last page.
 
 Changes and comments can carry an `X-Agent` header with an agent's ID, which is recorded in the history.
 
@@ -112,7 +123,10 @@ Keywords can't read context, so "this is not an outage" is still marked high. I 
 - **Cards can't be reordered by hand.** Jira lets you rank cards within a column. Here each column stays in triage order, so the most urgent ticket is always on top.
 - **No logins.** The team is a fixed list, and the picture in the top corner chooses who you are working as. That is enough for assignment and history, but anyone can act as anyone.
 - **The customer's message can't be edited.** Agents can fix the subject, but the message stays as the customer wrote it.
-- **The browser filters the tickets.** It needs all of them for the board and the summary anyway, so filtering there is instant. The API's own filters are still available to other callers. With pagination, filtering would move back to the server.
+- **Tickets load a page at a time.** The list has numbered pages of 50. Each board column loads 20 cards, or 5 per swimlane, and has a Show more button, because every column has its own length. A page of 50 is about 15 KB; all 100,000 tickets at once would be about 30 MB.
+- **The list and the board page differently.** The list asks for a page by number, so an agent can jump anywhere. The database has to count past the earlier rows, so later pages are slower, and a ticket that arrives meanwhile can shift a row to the next page. The board continues from the last card shown (a cursor), which has neither problem but can only go forward.
+- **The database filters, sorts and counts.** The browser no longer has every ticket, so totals come from their own request. With 100,000 tickets on my laptop, the first page in any sort order takes under 1 ms in SQLite and about 3 ms in Postgres, and the last page takes about 3 ms and 34 ms. The counts take 5 to 12 ms. A search that matches nothing is the slowest, at about 80 to 110 ms, because it reads every ticket.
+- **The list can't be sorted by tags.** Tags are a list inside one column, so there is no index that would keep that order fast.
 - **Changes show before they are saved.** If a save fails, the ticket goes back to what the server has and a message says so.
 - **The inbox is sorted for triage.** Unresolved tickets come first, then the most severe, then whoever has waited longest. The cost is that a brand new low-priority ticket doesn't appear at the top.
 - **SQLite locally, Postgres when hosted.** Reviewers have nothing to set up, and the hosted tickets survive restarts. Both use the same plain SQL, all in [`db.py`](backend/app/db.py). The cost is a few places where the two databases differ, such as locking and case-insensitive search, so the tests need to run on both.
@@ -120,7 +134,6 @@ Keywords can't read context, so "this is not an outage" is still marked high. I 
 - **Mostly plain CSS.** Tailwind and Framer Motion are there only for the sidebar, which is adapted from an existing component. A next step would be to use one styling approach.
 - **The server owns validation.** The form shows the server's messages instead of repeating the rules in React. The cost is one request to find out about a mistake.
 - **One process serves the API and the built frontend.** That keeps setup short and avoids CORS.
-- **The list isn't paginated.** That is fine for hundreds of tickets, but not for 100,000.
 
 ## Stretch goal: LLM suggestions
 
@@ -136,7 +149,7 @@ The tests run the real SDK against a local stand-in server, including a real tim
 
 ## With another day
 
-1. Pagination, with full-text search in place of `LIKE`.
+1. Full-text search in place of `LIKE`, which still reads every ticket when little matches.
 2. Protection when two agents edit the same ticket. Today the last save wins.
 3. Logins, so the history can be trusted.
 4. A labelled set of tickets to measure how often the rules and the LLM are right.

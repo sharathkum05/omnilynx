@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     EmailStr,
+    Field,
     StringConstraints,
     model_validator,
 )
@@ -53,6 +54,26 @@ AgentId = Annotated[str, AfterValidator(_known_agent)]
 Tags = Annotated[list[str], AfterValidator(clean_tags)]
 
 
+class TicketFilters(BaseModel):
+    """Values within one filter widen the result; separate filters narrow it."""
+
+    q: Annotated[str, StringConstraints(max_length=200)] = ""
+    status: list[Status] = []
+    priority: list[Priority | Literal["none"]] = []
+    type: list[TicketType] = []
+    assignee: list[Literal["unassigned"] | AgentId] = []
+
+
+class TicketQuery(TicketFilters):
+    sort: Literal[
+        "inbox", "key", "type", "subject", "status", "priority", "assignee", "customer", "received"
+    ] = "inbox"
+    descending: bool = False
+    limit: Annotated[int, Field(ge=1, le=100)] = 50
+    page: Annotated[int, Field(ge=1, le=1_000_000)] = 1
+    cursor: Annotated[str, StringConstraints(max_length=2000)] | None = None
+
+
 class TicketCreate(BaseModel):
     # Unknown fields are rejected, so sending "priority" is an error rather
     # than being silently ignored.
@@ -96,6 +117,7 @@ class Agent(BaseModel):
 class Activity(BaseModel):
     id: int
     ticket_id: str
+    subject: str
     kind: Literal["created", "comment", "change"]
     actor: str | None
     created_at: str
@@ -116,6 +138,20 @@ class Ticket(BaseModel):
     type: TicketType
     assignee: str | None
     tags: list[str]
+
+
+class TicketPage(BaseModel):
+    tickets: list[Ticket]
+    # Null on the last page.
+    next_cursor: str | None
+
+
+class TicketCount(BaseModel):
+    status: Status
+    priority: Priority | None
+    type: TicketType
+    assignee: str | None
+    count: int
 
 
 class Suggestion(BaseModel):

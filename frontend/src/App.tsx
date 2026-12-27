@@ -1,27 +1,19 @@
 import { Plus } from "lucide-react";
 import { Toast } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  errorText,
-  listAgents,
-  listTickets,
-  updateTicket,
-  type Agent,
-  type Ticket,
-  type TicketChanges,
-} from "./api";
+import { errorText, getTicket, listAgents, type Agent } from "./api";
 import { AppSidebar } from "./components/AppSidebar";
 import { CreateDialog } from "./components/CreateDialog";
-import { FilterBar } from "./components/FilterBar";
 import { agentOptions } from "./components/pickers";
 import { Summary } from "./components/Summary";
-import { TicketBoard, type GroupBy } from "./components/TicketBoard";
+import type { GroupBy } from "./components/TicketBoard";
 import { TicketDialog } from "./components/TicketDialog";
-import { TicketList } from "./components/TicketList";
+import { Tickets } from "./components/Tickets";
 import { Avatar } from "./components/ui/Avatar";
 import { Picker } from "./components/ui/menus";
 import { go, useRoute, type View } from "./route";
-import { filterTickets, inboxOrder, NO_FILTERS, ticketKey, type Filters } from "./tickets";
+import { useTicketStore } from "./store";
+import { NO_FILTERS, type Filters } from "./tickets";
 import { WorkspaceContext } from "./workspace";
 
 const TITLES: Record<View, string> = { summary: "Summary", board: "Board", list: "List" };
@@ -29,79 +21,47 @@ const ME_KEY = "ticket-triage-agent";
 
 export function App() {
   const { view, ticketId } = useRoute();
-  const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [chosenAgent, setChosenAgent] = useState(() => localStorage.getItem(ME_KEY));
+  const [reloads, setReloads] = useState(0);
   const [loadError, setLoadError] = useState("");
-  const [saveError, setSaveError] = useState("");
-  const [saves, setSaves] = useState(0);
+  const [notice, setNotice] = useState("");
   const [filters, setFilters] = useState(NO_FILTERS);
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [creating, setCreating] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const me = agents.find((agent) => agent.id === chosenAgent)?.id ?? agents[0]?.id ?? "";
-
-  const load = useCallback(async () => {
-    try {
-      const [loadedTickets, loadedAgents] = await Promise.all([listTickets(), listAgents()]);
-      setTickets(loadedTickets);
-      setAgents(loadedAgents);
-      setLoadError("");
-    } catch (error) {
-      setLoadError(errorText(error));
-    }
-  }, []);
+  const onLoadError = useCallback((error: unknown) => setLoadError(errorText(error)), []);
+  const store = useTicketStore(me, setNotice);
+  const { tickets, revision, receive } = store;
 
   useEffect(() => {
-    load();
-  }, [load]);
-
-  // The change shows at once and is saved behind it. Saves go out one at a
-  // time, so two quick changes to a ticket can't arrive in the wrong order.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const pending = useRef(new Map<string, number>());
-  const update = useCallback(
-    (ticket: Ticket, changes: TicketChanges): Promise<boolean> => {
-      const replace = (change: (current: Ticket) => Ticket) =>
-        setTickets(
-          (all) => all && all.map((other) => (other.id === ticket.id ? change(other) : other)),
-        );
-      const waiting = (step: number) => {
-        const count = (pending.current.get(ticket.id) ?? 0) + step;
-        pending.current.set(ticket.id, count);
-        return count;
-      };
-
-      replace((current) => ({ ...current, ...changes }));
-      waiting(1);
-      const save = queue.current.then(async () => {
-        try {
-          const saved = await updateTicket(ticket.id, changes, me);
-          // A newer change is already on screen, so keep that one.
-          if (waiting(-1) === 0) replace(() => saved);
-          setSaves((count) => count + 1);
-          return true;
-        } catch (error) {
-          waiting(-1);
-          setSaveError(`${ticketKey(ticket.id)} wasn't changed. ${errorText(error)}`);
-          await load(); // back to what the server has
-          return false;
-        }
-      });
-      queue.current = save;
-      return save;
-    },
-    [load, me],
-  );
+    listAgents().then(setAgents, onLoadError);
+  }, [reloads, onLoadError]);
 
   const open = useCallback((id: string) => go(view, id), [view]);
   const workspace = useMemo(
-    () => ({ agents, me, saves, update, open }),
-    [agents, me, saves, update, open],
+    () => ({ ...store, agents, me, reloads, open, onLoadError, notify: setNotice }),
+    [store, agents, me, reloads, open, onLoadError],
   );
 
-  const openTicket = tickets?.find((ticket) => ticket.id === ticketId);
+  // A shared link can point to a ticket that no list has loaded.
+  const openTicket = ticketId ? tickets.get(ticketId) : undefined;
+  const missing = openTicket ? undefined : ticketId;
+  useEffect(() => {
+    if (!missing) return;
+    let current = true;
+    const since = revision();
+    getTicket(missing).then(
+      (ticket) => receive([ticket], since),
+      (error) => current && setNotice(errorText(error)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [missing, reloads, revision, receive]);
+
   const dialogOpen = creating || openTicket !== undefined;
 
   // C creates a ticket and / searches, unless the agent is typing.
@@ -127,44 +87,6 @@ export function App() {
 
   // Back and Forward can also reach the board, so ignore a status filter there.
   const activeFilters: Filters = view === "board" ? { ...filters, status: [] } : filters;
-  const shown = filterTickets(tickets ?? [], activeFilters).sort(inboxOrder);
-
-  function renderView() {
-    if (tickets === null) return loadError ? null : <p className="empty">Loading tickets…</p>;
-    if (view === "summary") {
-      return (
-        <Summary
-          tickets={tickets}
-          onShow={(next) => {
-            setFilters(next);
-            go("list");
-          }}
-        />
-      );
-    }
-    return (
-      <>
-        <FilterBar
-          filters={activeFilters}
-          count={shown.length}
-          searchRef={searchRef}
-          onChange={setFilters}
-          board={view === "board" ? { groupBy, onGroupBy: setGroupBy } : undefined}
-        />
-        {shown.length === 0 ? (
-          <p className="empty">
-            {tickets.length
-              ? "No tickets match these filters."
-              : "No tickets yet. Choose Create to add one."}
-          </p>
-        ) : view === "board" ? (
-          <TicketBoard tickets={shown} groupBy={groupBy} />
-        ) : (
-          <TicketList tickets={shown} />
-        )}
-      </>
-    );
-  }
 
   return (
     <WorkspaceContext value={workspace}>
@@ -199,10 +121,34 @@ export function App() {
             </header>
             {loadError && (
               <div className="error" role="alert">
-                {loadError} <button onClick={load}>Try again</button>
+                {loadError}{" "}
+                <button
+                  onClick={() => {
+                    setLoadError("");
+                    setReloads((count) => count + 1);
+                  }}
+                >
+                  Try again
+                </button>
               </div>
             )}
-            {renderView()}
+            {view === "summary" ? (
+              <Summary
+                broken={loadError !== ""}
+                onShow={(next) => {
+                  setFilters(next);
+                  go("list");
+                }}
+              />
+            ) : (
+              <Tickets
+                filters={activeFilters}
+                onFilters={setFilters}
+                searchRef={searchRef}
+                broken={loadError !== ""}
+                board={view === "board" ? { groupBy, onGroupBy: setGroupBy } : undefined}
+              />
+            )}
           </main>
         </div>
 
@@ -214,7 +160,7 @@ export function App() {
             onCancel={() => setCreating(false)}
             onCreated={(ticket) => {
               setCreating(false);
-              setTickets((all) => [...(all ?? []), ticket]);
+              store.add(ticket);
               open(ticket.id);
             }}
           />
@@ -224,10 +170,10 @@ export function App() {
           className="toast"
           type="foreground"
           duration={8000}
-          open={saveError !== ""}
-          onOpenChange={(isOpen) => !isOpen && setSaveError("")}
+          open={notice !== ""}
+          onOpenChange={(isOpen) => !isOpen && setNotice("")}
         >
-          <Toast.Description>{saveError}</Toast.Description>
+          <Toast.Description>{notice}</Toast.Description>
           <Toast.Close>Dismiss</Toast.Close>
         </Toast.Root>
         <Toast.Viewport className="toasts" />

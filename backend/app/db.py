@@ -1,5 +1,6 @@
 """Storage in SQLite, or in Postgres when DATABASE_URL is set. All SQL lives in this file."""
 
+import base64
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .priority import assign_type
+from .schemas import TicketFilters
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "tickets.db"
 
@@ -56,18 +58,48 @@ STARTUP_LOCK_ID = 7_314_021
 
 UPDATABLE = {"subject", "status", "priority", "type", "assignee", "tags"}
 
-# Unresolved first, then most severe, then the customer who has waited longest.
-INBOX_ORDER = """
-ORDER BY status = 'resolved',
-         CASE priority
-             WHEN 'high'   THEN 0
-             WHEN 'medium' THEN 1
-             WHEN 'low'    THEN 2
-             ELSE 3
-         END,
-         created_at,
-         id
-"""
+COLUMNS = (
+    "id, customer_email, subject, body, created_at, status, priority, tags, type, assignee"
+)
+
+# Computed by the database, so that every sort order can use an index.
+SORT_COLUMNS = {
+    "resolved": ("INTEGER", "CASE WHEN status = 'resolved' THEN 1 ELSE 0 END"),
+    "status_rank": (
+        "INTEGER",
+        "CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END",
+    ),
+    "priority_rank": (
+        "INTEGER",
+        "CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END",
+    ),
+    "subject_key": ("TEXT", "lower(subject)"),
+    # "~" comes after every letter, so unassigned tickets are last.
+    "assignee_key": ("TEXT", "coalesce(assignee, '~')"),
+}
+
+# Each order ends with the ID, so no two tickets tie and a page can't split one.
+SORTS = {
+    # Unresolved first, then most severe, then the customer who has waited longest.
+    "inbox": ("resolved", "priority_rank", "created_at", "id"),
+    "key": ("id",),
+    "type": ("type", "id"),
+    "subject": ("subject_key", "id"),
+    "status": ("status_rank", "id"),
+    "priority": ("priority_rank", "id"),
+    "assignee": ("assignee_key", "id"),
+    "customer": ("customer_email", "id"),
+    "received": ("created_at", "id"),
+}
+# The inbox order within one status, for the board's columns.
+COLUMN_SORT = ("priority_rank", "created_at", "id")
+NUMBERS = {"id", "resolved", "status_rank", "priority_rank"}
+
+INDEXES = {
+    **{f"tickets_by_{name}": keys for name, keys in SORTS.items() if name != "key"},
+    "tickets_by_column": ("status", *COLUMN_SORT),
+    "tickets_counts": ("status", "priority", "type", "assignee"),
+}
 
 
 class PostgresConnection:
@@ -128,16 +160,43 @@ def startup() -> Iterator[None]:
 
 def init_db() -> None:
     with connect() as conn:
-        if isinstance(conn, PostgresConnection):
+        postgres = isinstance(conn, PostgresConnection)
+        if postgres:
             conn.execute(POSTGRES_SCHEMA)
         else:
             conn.executescript(SCHEMA)
             _add_missing_columns(conn)
 
+        existing = _ticket_columns(conn)
+        for name, (kind, expression) in SORT_COLUMNS.items():
+            if name in existing:
+                continue
+            # Plain byte order, so Postgres sorts text the way SQLite does.
+            collation = 'COLLATE "C"' if postgres and kind == "TEXT" else ""
+            conn.execute(
+                f"ALTER TABLE tickets ADD COLUMN {name} {kind} {collation} "
+                f"GENERATED ALWAYS AS ({expression}) {'STORED' if postgres else 'VIRTUAL'}"
+            )
+        for name, keys in INDEXES.items():
+            conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON tickets ({', '.join(keys)})")
+        conn.execute("CREATE INDEX IF NOT EXISTS activity_recent ON activity (created_at, id)")
+
+
+def _ticket_columns(conn: Connection) -> set[str]:
+    if isinstance(conn, PostgresConnection):
+        rows = conn.execute(
+            "SELECT column_name AS name FROM information_schema.columns "
+            "WHERE table_name = 'tickets' AND table_schema = current_schema()"
+        )
+    else:
+        # table_info leaves out computed columns; table_xinfo has them.
+        rows = conn.execute("PRAGMA table_xinfo(tickets)")
+    return {row["name"] for row in rows}
+
 
 def _add_missing_columns(conn: sqlite3.Connection) -> None:
     """Upgrade a database made before tickets had a type and an assignee."""
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(tickets)")}
+    columns = _ticket_columns(conn)
     if "assignee" not in columns:
         conn.execute("ALTER TABLE tickets ADD COLUMN assignee TEXT")
     if "type" not in columns:
@@ -174,34 +233,139 @@ def _to_ticket(row: sqlite3.Row | dict) -> dict:
     return {**dict(row), "id": format_id(row["id"]), "tags": json.loads(row["tags"])}
 
 
-def list_tickets(
-    status: str | None = None, priority: str | None = None, q: str | None = None
-) -> list[dict]:
+class InvalidCursor(ValueError):
+    pass
+
+
+def _encode_cursor(sort: str, descending: bool, values: list) -> str:
+    data = json.dumps([sort, descending, *values], separators=(",", ":"))
+    return base64.urlsafe_b64encode(data.encode()).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: str, sort: str, descending: bool, keys: tuple[str, ...]) -> list:
+    """The sort values of the last ticket on the previous page."""
+    try:
+        data = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+    except ValueError:
+        raise InvalidCursor from None
+    if not isinstance(data, list) or data[:2] != [sort, descending]:
+        raise InvalidCursor
+    values = data[2:]
+    if len(values) != len(keys):
+        raise InvalidCursor
+    for key, value in zip(keys, values):
+        if key in NUMBERS:
+            valid = type(value) is int and 0 <= value < 2**63
+        else:
+            valid = isinstance(value, str) and "\0" not in value
+        if not valid:
+            raise InvalidCursor
+    return values
+
+
+def _any_of(column: str, values: list[str], null: str) -> tuple[str, list[str]]:
+    """Match any of the values, where `null` stands for an empty column."""
+    named = [value for value in values if value != null]
+    options = [f"{column} IN ({', '.join('?' * len(named))})"] if named else []
+    if null in values:
+        options.append(f"{column} IS NULL")
+    return f"({' OR '.join(options)})", named
+
+
+def _matching(filters: TicketFilters) -> tuple[list[str], list[str]]:
     where: list[str] = []
     params: list[str] = []
-    if status:
-        where.append("status = ?")
-        params.append(status)
-    if priority:
-        where.append("priority = ?")
-        params.append(priority)
-    if q and q.strip():
-        # Escape LIKE wildcards so that searching "50%" finds a literal "50%".
-        term = re.sub(r"([\\%_])", r"\\\1", q.strip())
+    for column, values, null in (
+        ("status", filters.status, ""),
+        ("priority", filters.priority, "none"),
+        ("type", filters.type, ""),
+        ("assignee", filters.assignee, "unassigned"),
+    ):
+        if values:
+            clause, named = _any_of(column, values, null)
+            where.append(clause)
+            params += named
+
+    q = filters.q.replace("\0", "").strip()
+    if q:
+        terms = {
+            "subject": q,
+            "body": q,
+            "customer_email": q,
+            "('SUP-' || id)": q,
+        }
+        # Tags are stored as JSON, so these characters would match every ticket.
+        if not set(q) & set("[],"):
+            terms["tags"] = json.dumps(q.lower())[1:-1]
         like = "ILIKE" if _postgres_url() else "LIKE"
-        where.append(rf"(subject {like} ? ESCAPE '\' OR body {like} ? ESCAPE '\')")
-        params += [f"%{term}%"] * 2
+        where.append("(" + " OR ".join(rf"{column} {like} ? ESCAPE '\'" for column in terms) + ")")
+        # Escape LIKE wildcards so that searching "50%" finds a literal "50%".
+        params += ["%" + re.sub(r"([\\%_])", r"\\\1", term) + "%" for term in terms.values()]
+    return where, params
+
+
+def list_tickets(
+    filters: TicketFilters | None = None,
+    sort: str = "inbox",
+    descending: bool = False,
+    limit: int = 50,
+    cursor: str | None = None,
+    page: int = 1,
+) -> tuple[list[dict], str | None]:
+    """One page of tickets, and the cursor for the next page if there is one.
+
+    Ask for a page by number, or continue from the last one with its cursor.
+    """
+    filters = filters or TicketFilters()
+    where, params = _matching(filters)
+    keys = SORTS[sort]
+    if sort == "inbox" and len(filters.status) == 1:
+        keys = COLUMN_SORT
+
+    if cursor:
+        # Start after a known ticket instead of counting rows to skip, so a
+        # deep page is as fast as the first and new tickets don't shift it.
+        values = _decode_cursor(cursor, sort, descending, keys)
+        where.append(
+            f"({', '.join(keys)}) {'<' if descending else '>'} ({', '.join('?' * len(keys))})"
+        )
+        params += values
 
     clause = f"WHERE {' AND '.join(where)}" if where else ""
+    order = ", ".join(f"{key} DESC" if descending else key for key in keys)
+    extra = "".join(f", {key}" for key in keys if key in SORT_COLUMNS)
     with connect() as conn:
-        rows = conn.execute(f"SELECT * FROM tickets {clause} {INBOX_ORDER}", params)
-        return [_to_ticket(row) for row in rows]
+        rows = conn.execute(
+            f"SELECT {COLUMNS}{extra} FROM tickets {clause} ORDER BY {order} LIMIT ? OFFSET ?",
+            (*params, limit + 1, (page - 1) * limit),
+        ).fetchall()
+    found = rows[:limit]
+    more = len(rows) > limit
+    next_cursor = _encode_cursor(sort, descending, [found[-1][key] for key in keys]) if more else None
+    return [_to_ticket(row) for row in found], next_cursor
+
+
+def count_tickets(filters: TicketFilters | None = None) -> list[dict]:
+    """How many tickets there are of each status, priority, type and assignee."""
+    where, params = _matching(filters or TicketFilters())
+    clause = f"WHERE {' AND '.join(where)}" if where else ""
+    fields = "status, priority, type, assignee"
+    with connect() as conn:
+        rows = conn.execute(
+            f"SELECT {fields}, count(*) AS count FROM tickets {clause} GROUP BY {fields}", params
+        )
+        return [dict(row) for row in rows]
+
+
+def has_tickets() -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 AS found FROM tickets LIMIT 1").fetchone() is not None
 
 
 def get_ticket(ticket_id: str) -> dict | None:
     with connect() as conn:
         row = conn.execute(
-            "SELECT * FROM tickets WHERE id = ?", (parse_id(ticket_id),)
+            f"SELECT {COLUMNS} FROM tickets WHERE id = ?", (parse_id(ticket_id),)
         ).fetchone()
     return _to_ticket(row) if row else None
 
@@ -220,12 +384,12 @@ def create_ticket(
     created_at = created_at or _now()
     with connect() as conn:
         row = conn.execute(
-            """
+            f"""
             INSERT INTO tickets
                 (customer_email, subject, body, created_at, status, priority, tags,
                  type, assignee)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            RETURNING *
+            RETURNING {COLUMNS}
             """,
             (
                 customer_email,
@@ -261,12 +425,12 @@ def update_ticket(ticket_id: str, changes: dict, actor: str | None = None) -> di
         else:
             conn.execute("BEGIN IMMEDIATE")
         before = conn.execute(
-            f"SELECT * FROM tickets WHERE id = ? {lock}", (row_id,)
+            f"SELECT {COLUMNS} FROM tickets WHERE id = ? {lock}", (row_id,)
         ).fetchone()
         if before is None:
             return None
         after = conn.execute(
-            f"UPDATE tickets SET {assignments} WHERE id = ? RETURNING *",
+            f"UPDATE tickets SET {assignments} WHERE id = ? RETURNING {COLUMNS}",
             (*values.values(), row_id),
         ).fetchone()
         now = _now()
@@ -317,11 +481,12 @@ def _to_activity(row: sqlite3.Row | dict) -> dict:
 def add_comment(
     ticket_id: str, body: str, actor: str | None, created_at: str | None = None
 ) -> dict | None:
-    if get_ticket(ticket_id) is None:
+    ticket = get_ticket(ticket_id)
+    if ticket is None:
         return None
     with connect() as conn:
         row = _log(conn, parse_id(ticket_id), "comment", actor, created_at or _now(), body=body)
-        return _to_activity(row)
+        return {**_to_activity(row), "subject": ticket["subject"]}
 
 
 def list_activity(ticket_id: str | None = None, limit: int = 200) -> list[dict]:
@@ -329,7 +494,13 @@ def list_activity(ticket_id: str | None = None, limit: int = 200) -> list[dict]:
     clause, params = ("WHERE ticket_id = ?", [parse_id(ticket_id)]) if ticket_id else ("", [])
     with connect() as conn:
         rows = conn.execute(
-            f"SELECT * FROM activity {clause} ORDER BY created_at DESC, id DESC LIMIT ?",
+            f"""
+            SELECT activity.*, tickets.subject
+            FROM activity JOIN tickets ON tickets.id = activity.ticket_id
+            {clause}
+            ORDER BY activity.created_at DESC, activity.id DESC
+            LIMIT ?
+            """,
             (*params, limit),
         )
         return [_to_activity(row) for row in rows]

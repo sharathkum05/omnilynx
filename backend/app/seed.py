@@ -42,7 +42,7 @@ SEED_COMMENTS = [
 
 
 def seed_if_empty() -> None:
-    if db.list_tickets():
+    if db.has_tickets():
         return
     for email, subject, body, created_at, status, tags, assignee in SEED_TICKETS:
         db.create_ticket(

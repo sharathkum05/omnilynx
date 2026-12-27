@@ -14,10 +14,10 @@ export const fullDate = new Intl.DateTimeFormat(undefined, {
 interface Props {
   entries: Activity[];
   /** Name the ticket in each entry, for feeds that cover several. */
-  subjects?: Map<string, string>;
+  showTicket?: boolean;
 }
 
-export function ActivityFeed({ entries, subjects }: Props) {
+export function ActivityFeed({ entries, showTicket }: Props) {
   const { open } = useWorkspace();
   const name = useAgentName();
 
@@ -32,8 +32,8 @@ export function ActivityFeed({ entries, subjects }: Props) {
 
   function action(entry: Activity): string {
     if (entry.kind === "created") return "Ticket received";
-    if (entry.kind === "comment") return subjects ? "commented on" : "commented";
-    return `changed the ${entry.field}${subjects ? " of" : ""}`;
+    if (entry.kind === "comment") return showTicket ? "commented on" : "commented";
+    return `changed the ${entry.field}${showTicket ? " of" : ""}`;
   }
 
   return (
@@ -47,9 +47,9 @@ export function ActivityFeed({ entries, subjects }: Props) {
                 <strong>{entry.actor ? name(entry.actor) : "Someone"} </strong>
               )}
               {action(entry)}{" "}
-              {subjects && (
+              {showTicket && (
                 <button className="link" onClick={() => open(entry.ticket_id)}>
-                  {ticketKey(entry.ticket_id)} {subjects.get(entry.ticket_id)}
+                  {ticketKey(entry.ticket_id)} {entry.subject}
                 </button>
               )}{" "}
               <time

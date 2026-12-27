@@ -44,7 +44,8 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              document.getElementById(`ticket-${ticket.id}`)?.focus();
+              // A new ticket can be far down the list. Don't lose the agent's place.
+              document.getElementById(`ticket-${ticket.id}`)?.focus({ preventScroll: true });
             }}
             // An error message or the scrollbar isn't a click away from the ticket.
             onPointerDownOutside={(event) => {

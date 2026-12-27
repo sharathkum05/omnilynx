@@ -6,24 +6,26 @@ import {
   STATUSES,
   TYPES,
   type Activity,
-  type Ticket,
 } from "../api";
-import { NO_FILTERS, UNASSIGNED, type Filters } from "../tickets";
+import { useTicketCounts } from "../pages";
+import { NO_FILTERS, total, UNASSIGNED, type Filters } from "../tickets";
 import { useWorkspace } from "../workspace";
 import { ActivityFeed } from "./ActivityFeed";
 import { PriorityLabel, STATUS_LABELS, TypeLabel } from "./labels";
 import { Avatar, useAgentName } from "./ui/Avatar";
 
 interface Props {
-  tickets: Ticket[];
   /** Open the list with these filters. */
   onShow: (filters: Filters) => void;
+  /** An error is already on screen, so don't also say that tickets are loading. */
+  broken: boolean;
 }
 
 /** Totals for the team. Every number opens the tickets behind it. */
-export function Summary({ tickets, onShow }: Props) {
-  const { agents, saves } = useWorkspace();
+export function Summary({ onShow, broken }: Props) {
+  const { agents, saves, reloads } = useWorkspace();
   const name = useAgentName();
+  const counts = useTicketCounts(NO_FILTERS);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [error, setError] = useState("");
 
@@ -34,20 +36,22 @@ export function Summary({ tickets, onShow }: Props) {
         setError("");
       })
       .catch((failure) => setError(errorText(failure)));
-  }, [saves]);
+  }, [saves, reloads]);
 
-  const unresolved = tickets.filter((ticket) => ticket.status !== "resolved");
+  if (counts === null) return broken ? null : <p className="empty">Loading tickets…</p>;
+
+  const unresolved = counts.filter((row) => row.status !== "resolved");
   const UNRESOLVED: Filters = { ...NO_FILTERS, status: ["open", "in_progress"] };
 
   const tiles = [
     ...STATUSES.map((status) => ({
       label: STATUS_LABELS[status],
-      count: tickets.filter((ticket) => ticket.status === status).length,
+      count: total(counts, (row) => row.status === status),
       filters: { ...NO_FILTERS, status: [status] },
     })),
     {
       label: "Unassigned",
-      count: unresolved.filter((ticket) => ticket.assignee === null).length,
+      count: total(unresolved, (row) => row.assignee === null),
       filters: { ...UNRESOLVED, assignee: [UNASSIGNED] },
     },
   ];
@@ -57,7 +61,7 @@ export function Summary({ tickets, onShow }: Props) {
       <div className="tiles">
         {tiles.map(({ label, count, filters }) => (
           <button key={label} className="tile" onClick={() => onShow(filters)}>
-            <strong>{count}</strong> {label}
+            <strong>{count.toLocaleString()}</strong> {label}
           </button>
         ))}
       </div>
@@ -70,7 +74,7 @@ export function Summary({ tickets, onShow }: Props) {
             bars={PRIORITIES.map((priority) => ({
               id: priority,
               label: <PriorityLabel priority={priority} />,
-              count: unresolved.filter((ticket) => ticket.priority === priority).length,
+              count: total(unresolved, (row) => row.priority === priority),
               filters: { ...UNRESOLVED, priority: [priority] },
             }))}
           />
@@ -80,7 +84,7 @@ export function Summary({ tickets, onShow }: Props) {
             bars={TYPES.map((type) => ({
               id: type,
               label: <TypeLabel type={type} />,
-              count: unresolved.filter((ticket) => ticket.type === type).length,
+              count: total(unresolved, (row) => row.type === type),
               filters: { ...UNRESOLVED, type: [type] },
             }))}
           />
@@ -94,7 +98,7 @@ export function Summary({ tickets, onShow }: Props) {
                   <Avatar agentId={id} /> <span className="clip">{name(id)}</span>
                 </span>
               ),
-              count: unresolved.filter((ticket) => ticket.assignee === id).length,
+              count: total(unresolved, (row) => row.assignee === id),
               filters: { ...UNRESOLVED, assignee: [id ?? UNASSIGNED] },
             }))}
           />
@@ -105,10 +109,7 @@ export function Summary({ tickets, onShow }: Props) {
           {error ? (
             <p className="field-error">{error}</p>
           ) : (
-            <ActivityFeed
-              entries={activity}
-              subjects={new Map(tickets.map((ticket) => [ticket.id, ticket.subject]))}
-            />
+            <ActivityFeed entries={activity} showTicket />
           )}
         </section>
       </div>
@@ -135,7 +136,7 @@ function Bars({ title, bars, onShow }: BarsProps) {
               <span className="bar-track">
                 <span className="bar" style={{ width: `${(count / max) * 100}%` }} />
               </span>
-              <span className="bar-count">{count}</span>
+              <span className="bar-count">{count.toLocaleString()}</span>
             </button>
           </li>
         ))}

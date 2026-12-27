@@ -85,5 +85,5 @@ def test_an_older_database_is_upgraded_and_keeps_its_tickets(tmp_path, monkeypat
     db.init_db()
     db.init_db()  # upgrading twice is safe
 
-    [ticket] = db.list_tickets()
+    [ticket], _ = db.list_tickets()
     assert (ticket["subject"], ticket["type"], ticket["assignee"]) == ("Outage", "incident", None)

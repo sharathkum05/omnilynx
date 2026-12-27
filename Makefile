@@ -1,7 +1,7 @@
 PYTHON ?= python3
 VENV := backend/.venv/bin
 
-.PHONY: install run test dev-api dev-web
+.PHONY: install run run-large test dev-api dev-web
 
 install:
 	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 10))' || \
@@ -12,6 +12,11 @@ install:
 
 run:
 	$(VENV)/uvicorn app.main:app --app-dir backend --port 8000
+
+# The app with 100,000 tickets in their own database, next to the normal one.
+run-large:
+	cd backend && TICKETS_DB=tickets-100k.db .venv/bin/python -m app.bulk 100000
+	cd backend && TICKETS_DB=tickets-100k.db .venv/bin/uvicorn app.main:app --port 8001
 
 test:
 	cd backend && .venv/bin/pytest
