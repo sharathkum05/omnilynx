@@ -2,6 +2,7 @@ import { XMarkIcon } from "@heroicons/react/20/solid";
 import { Dialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { ApiError, createTicket, errorText, type NewTicket, type Ticket } from "../api";
+import { useReturnFocus } from "../focus";
 
 interface Props {
   onCreated: (ticket: Ticket) => void;
@@ -12,6 +13,7 @@ export function CreateDialog({ onCreated, onCancel }: Props) {
   const [values, setValues] = useState<NewTicket>({ customer_email: "", subject: "", body: "" });
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  const returnFocus = useReturnFocus();
 
   const fieldErrors = error instanceof ApiError ? error.fields : {};
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
@@ -57,6 +59,7 @@ export function CreateDialog({ onCreated, onCancel }: Props) {
           <Dialog.Content
             className="dialog create-dialog"
             aria-describedby={undefined}
+            onCloseAutoFocus={returnFocus}
             // A stray click outside shouldn't throw away a half-written ticket.
             onInteractOutside={(event) => event.preventDefault()}
           >

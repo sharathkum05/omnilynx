@@ -1,4 +1,4 @@
-import { LinkIcon, SparklesIcon, XMarkIcon as SmallXMarkIcon } from "@heroicons/react/16/solid";
+import { LightBulbIcon, LinkIcon, XMarkIcon as SmallXMarkIcon } from "@heroicons/react/16/solid";
 import { XMarkIcon } from "@heroicons/react/20/solid";
 import { Dialog, Tabs } from "radix-ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -11,6 +11,7 @@ import {
   type Suggestion,
   type Ticket,
 } from "../api";
+import { useReturnFocus } from "../focus";
 import { ticketKey } from "../tickets";
 import { useWorkspace } from "../workspace";
 import { ActivityFeed, fullDate } from "./ActivityFeed";
@@ -24,6 +25,7 @@ const drafts = new Map<string, string>();
 export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
   const { me, update } = useWorkspace();
   const [copied, setCopied] = useState(false);
+  const returnFocus = useReturnFocus();
 
   async function copyLink() {
     await navigator.clipboard.writeText(location.href);
@@ -44,9 +46,11 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
               (event.currentTarget as HTMLElement).focus();
             }}
             onCloseAutoFocus={(event) => {
+              const row = document.getElementById(`ticket-${ticket.id}`);
+              if (!row) return returnFocus(event);
               event.preventDefault();
               // A new ticket can be far down the list. Don't lose the agent's place.
-              document.getElementById(`ticket-${ticket.id}`)?.focus({ preventScroll: true });
+              row.focus({ preventScroll: true });
             }}
             // An error message or the scrollbar isn't a click away from the ticket.
             onPointerDownOutside={(event) => {
@@ -238,7 +242,7 @@ function Triage({ ticket }: { ticket: Ticket }) {
     return (
       <>
         <button disabled={busy} onClick={suggest}>
-          <SparklesIcon className="size-4" />
+          <LightBulbIcon className="size-4" />
           {busy ? "Suggesting…" : "Suggest priority and tags"}
         </button>
         {error && (

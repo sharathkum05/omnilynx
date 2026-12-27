@@ -3,6 +3,12 @@ import { useSyncExternalStore } from "react";
 export const VIEWS = ["summary", "board", "list"] as const;
 export type View = (typeof VIEWS)[number];
 
+export const VIEW_TITLES: Record<View, string> = {
+  summary: "Summary",
+  board: "Board",
+  list: "List",
+};
+
 const subscribe = (onChange: () => void) => {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);

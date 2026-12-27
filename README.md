@@ -1,6 +1,6 @@
 # Ticket triage inbox
 
-A small web app for support agents to see incoming tickets, find the ones that matter, and move them to resolved. The layout and interactions are modelled on Jira.
+A small web app for support agents to see incoming tickets, find the ones that matter, and move them to resolved. The interactions are modelled on Jira, and the look is plain black, white and grey, so the only color on screen, red, means urgent or failed.
 
 **Live demo:** https://ticket-triage-seven.vercel.app. It holds sample data and has no login, so anyone with the link can edit it.
 
@@ -8,44 +8,57 @@ A small web app for support agents to see incoming tickets, find the ones that m
 - **List:** a sortable table where status, priority, type and assignee can be changed in place.
 - **Ticket window:** the message, comments and full history on the left, and the details on the right. Each ticket has its own link.
 - **Summary:** totals, workload per person and recent activity. Each number opens the tickets behind it.
+- **Sidebar:** the queues agents work from (assigned to me, unassigned, high priority, and one per teammate), each with a live count.
 
-Press `C` to create a ticket and `/` to search.
+Press `Cmd+K` or `Ctrl+K` to find any ticket, `C` to create one, and `/` to filter the page you are on. On the board, `Shift` and an arrow key moves the focused card.
 
-**Stack:** Python and FastAPI on the backend, with SQLite locally and Postgres when hosted; React, TypeScript and Vite on the frontend.
+## Stack
+
+| Layer | Technology | How it is used |
+|---|---|---|
+| Frontend | React 19, TypeScript, Vite | A single-page app that calls the API with `fetch` |
+| UI | [21st.dev](https://21st.dev) components, Radix UI, dnd-kit, Heroicons, Tailwind CSS 4 and plain CSS | 21st.dev for the sidebar and board design, Radix for accessible menus and dialogs, dnd-kit for dragging |
+| Backend | Python, FastAPI, Pydantic 2, Uvicorn | A REST API that returns JSON |
+| Database | Postgres, on Neon when hosted | Plain SQL through `psycopg` 3, with no ORM |
+| LLM (optional) | Claude Haiku through the Anthropic Python SDK | Suggests a priority and tags |
+| Tests | pytest and FastAPI's `TestClient` | Test the API on a real Postgres database |
+| Hosting | Vercel and Neon | Vercel runs the FastAPI app, which also serves the built frontend |
+
+**How a request travels:** React → FastAPI route ([`main.py`](backend/app/main.py)) → Pydantic validation ([`schemas.py`](backend/app/schemas.py)) → SQL ([`db.py`](backend/app/db.py)) → Postgres.
+
+- **FastAPI and Pydantic** check each request against typed models before any route code runs. The same models shape the responses and produce the OpenAPI docs at `/docs`.
+- **The database layer** is one file. Values are always passed as query parameters, never put into the SQL text. Generated columns and indexes back every sort order.
+- **The frontend's state** is React hooks, with no state or routing library. [`store.ts`](frontend/src/store.ts) keeps one copy of each loaded ticket, so an edit shows in every view at once. [`route.ts`](frontend/src/route.ts) keeps the view and open ticket in the URL.
 
 ## Run it
 
-You need Python 3.10+, Node 20.19+ or 22.12+, and `make`.
+You need Python 3.10+, Node 20.19+ or 22.12+, `make`, and Postgres. The included `compose.yaml` runs Postgres in Docker.
 
 ```bash
 git clone https://github.com/sharathkum05/omnilynx-coding-assessment.git
 cd omnilynx-coding-assessment
+docker compose up -d --wait
 make install
 make run
 ```
 
-Open http://localhost:8000. The first start creates the database and loads 20 sample tickets. To start over, stop the app and delete `backend/tickets.db`.
+Open http://localhost:8000. The first start creates the tables and loads 20 sample tickets.
 
-Run the tests with `make test`.
-
-To try the app with 100,000 tickets, run `make run-large` and open http://localhost:8001. The tickets are made up and go in their own file, `backend/tickets-100k.db`, so your normal database isn't touched. Making them takes a few seconds the first time.
+- **Already have Postgres 14 or newer?** Skip the `docker compose` line. `make run` creates a database called `ticket_triage` on `localhost`, using your own username. For a different server or login, copy `.env.example` to `.env` and set `DATABASE_URL`.
+- **To start over,** stop the app and delete the database with `docker compose down -v`, or `dropdb ticket_triage` if you use your own Postgres.
+- **To run the tests,** use `make test`. They use their own database, `ticket_triage_test`, because they drop its tables. Set `TEST_DATABASE_URL` to use a different one.
+- **To try 100,000 tickets,** run `make run-large` and open http://localhost:8001. The tickets are made up and go in their own database, `ticket_triage_100k`, so your normal one isn't touched. Making them takes a few seconds the first time.
 
 **Optional:** to get suggestions from an LLM, copy `.env.example` to `.env`, add an Anthropic API key, and restart. Everything works without a key.
 
 ## Hosting
 
-The demo runs on Vercel, with a Postgres database from Neon. Vercel's servers have no permanent disk, so a SQLite file would lose new tickets.
+The demo runs on Vercel, with a Postgres database hosted by Neon. The code is the same as on a laptop; only the database address changes.
 
-- **Choosing the database:** if `DATABASE_URL` is set, the app uses Postgres. Otherwise it uses the SQLite file. `TICKETS_DB` picks a different SQLite file and wins over both.
+- **Choosing the database:** the app connects to `DATABASE_URL`. If it isn't set, it uses `postgresql://localhost/ticket_triage`.
 - **First start:** the app creates its tables and loads the sample tickets, the same as locally.
 - **Suggestions:** the demo has no Anthropic key, so they come from the keyword rules.
 - **Deploying:** connect a Postgres database to the Vercel project, then run `npx vercel deploy --prod`. The build is set up in `pyproject.toml` and `vercel.json`.
-
-To run the tests on Postgres, use an empty database, because the tests drop its ticket tables:
-
-```bash
-TEST_DATABASE_URL=postgresql://localhost/ticket_tests make test
-```
 
 ## Data model
 
@@ -102,36 +115,52 @@ FastAPI also serves interactive docs at `/docs`.
 
 ## Priority rules
 
-A new ticket's subject and body are checked for whole words and phrases, from most to least severe. The first level that matches wins.
+Every new ticket gets one of three priorities. A ticket is high for any one of three reasons:
 
-| Priority | Examples | Why |
+| Priority | The rule | Words that trigger it |
 |---|---|---|
-| High | outage, site is down, charged twice, data loss, security breach, can't log in, payment failed, error, not working | Harm is happening now, money or data is at risk, or a customer is blocked |
-| Low | feature request, how do I, feedback, typo | Nothing is broken |
-| Medium | Everything else | The rules don't know, so a person should look |
+| **High** | The customer can't use the product at all | outage, site is down, can't log in, locked out |
+| | Money or data is at risk | charged twice, duplicate payment, payment failed, data loss, security breach, hacked |
+| | A deadline is close | production launch, go live, deadline, by tomorrow, need this today, time-sensitive |
+| **Medium** | Part of the product has a problem, or no rule matches | error, crashes, not working, broken, slow |
+| **Low** | Nothing is wrong, so it can wait | how do I, feedback, feature request, suggestion, typo |
 
-The full list is in [`backend/app/priority.py`](backend/app/priority.py).
+How a ticket is checked:
 
-A ticket's type is set the same way: the words that make a ticket high priority also make it an incident, "how do I" makes it a question, and anything else is a request.
+1. The app reads the subject and body and looks for whole words and phrases, ignoring upper and lower case.
+2. It checks high, then medium, then low. The first match wins, so the most severe problem in a ticket decides its priority.
+3. If nothing matches, the ticket is medium, because the rules don't know and a person should look.
 
-Keywords can't read context, so "this is not an outage" is still marked high. I accepted that because a false alarm costs an agent a moment, while a missed outage costs much more. The rules are also English only.
+For example, "Charged twice this month" and "Prod launch tomorrow, need a higher API limit" are high, "Export to CSV is broken" is medium, and "How do I add a teammate?" is low. "How do I fix this error?" is medium, because a problem outranks a question.
+
+Agents can change the priority at any time. The full list is in [`backend/app/priority.py`](backend/app/priority.py).
+
+What the rules can't do:
+
+- **Read context.** "This is not an outage" is still high. I accepted that because a false alarm costs an agent a moment, while a missed outage costs much more.
+- **Trust the word "urgent".** Anyone can type it, so on its own it changes nothing. The ticket has to say what is wrong or what is due.
+- **Work out dates.** "By tomorrow" is high, but "by January 5" is medium, because the rules match words and don't compare dates.
+- **Understand other languages.** They are English only.
+
+A ticket's type is set in a similar way: something broken, charged wrongly or down is an incident, "how do I" makes it a question, and anything else is a request.
 
 ## Key decisions and tradeoffs
 
-- **Three priority levels instead of the four in the brief.** I merged `urgent` into `high`, so agents have one top level to work through and the rules have fewer lines to draw. The cost is that an outage and a single failed login get the same priority, and the API rejects `urgent` as invalid.
-- **Radix UI and dnd-kit for the hard parts.** Radix handles focus and keyboard use in menus and dialogs, and dnd-kit does the same for dragging: Space picks up a card and the arrow keys move it. I didn't use Atlassian's own library, Atlaskit, because its design licence restricts use outside Atlassian products.
-- **Cards can't be reordered by hand.** Jira lets you rank cards within a column. Here each column stays in triage order, so the most urgent ticket is always on top.
-- **No logins.** The team is a fixed list, and the picture in the top corner chooses who you are working as. That is enough for assignment and history, but anyone can act as anyone.
+- **Three priority levels instead of the four in the brief.** `urgent` and `high` are one level here, called `high`, so agents have one top level to work through and the rules have fewer lines to draw. The cost is that an outage and a single failed login get the same priority, and the API rejects `urgent` as invalid.
+- **Radix UI and dnd-kit for the hard parts.** Radix handles focus and keyboard use in menus and dialogs, and dnd-kit handles dragging by mouse and touch. From the keyboard, Shift and an arrow key moves a card in one step, which is quicker than picking it up, moving it and dropping it. I didn't use Atlassian's own library, Atlaskit, because its design licence restricts use outside Atlassian products.
+- **Cards can't be reordered by hand.** Jira lets you rank cards within a column. Here each column stays in triage order, so the most urgent ticket is always on top. While you drag, a line shows where the card will land.
+- **No logins.** The team is a fixed list, and the menu at the top of the sidebar chooses who you are working as. That is enough for assignment and history, but anyone can act as anyone.
 - **The customer's message can't be edited.** Agents can fix the subject, but the message stays as the customer wrote it.
 - **Tickets load a page at a time.** The list has numbered pages of 50. Each board column loads 20 cards, or 5 per swimlane, and has a Show more button, because every column has its own length. A page of 50 is about 15 KB; all 100,000 tickets at once would be about 30 MB.
 - **The list and the board page differently.** The list asks for a page by number, so an agent can jump anywhere. The database has to count past the earlier rows, so later pages are slower, and a ticket that arrives meanwhile can shift a row to the next page. The board continues from the last card shown (a cursor), which has neither problem but can only go forward.
-- **The database filters, sorts and counts.** The browser no longer has every ticket, so totals come from their own request. With 100,000 tickets on my laptop, the first page in any sort order takes under 1 ms in SQLite and about 3 ms in Postgres, and the last page takes about 3 ms and 34 ms. The counts take 5 to 12 ms. A search that matches nothing is the slowest, at about 80 to 110 ms, because it reads every ticket.
+- **The database filters, sorts and counts.** The browser no longer has every ticket, so totals come from their own request. With 100,000 tickets on my laptop, the first page takes about 3 ms in any sort order and the last page takes 11 to 26 ms. The counts take about 10 ms. A search that matches nothing takes about 25 ms, because it reads every ticket.
 - **The list can't be sorted by tags.** Tags are a list inside one column, so there is no index that would keep that order fast.
+- **The loading spinner always shows when someone opens the link, but not on a quick refresh.** Opening the app in a new tab shows it for at least 1 second. After that, a refresh shows it only when the tickets take longer than 0.3 seconds, because agents refresh often and shouldn't have to wait. The cost is up to a second on the first load. On the hosted app, the server also sends the page itself, so the spinner can't cover the time the server takes to wake up.
 - **Changes show before they are saved.** If a save fails, the ticket goes back to what the server has and a message says so.
 - **The inbox is sorted for triage.** Unresolved tickets come first, then the most severe, then whoever has waited longest. The cost is that a brand new low-priority ticket doesn't appear at the top.
-- **SQLite locally, Postgres when hosted.** Reviewers have nothing to set up, and the hosted tickets survive restarts. Both use the same plain SQL, all in [`db.py`](backend/app/db.py). The cost is a few places where the two databases differ, such as locking and case-insensitive search, so the tests need to run on both.
+- **Postgres everywhere.** The brief allows SQLite or Postgres. The hosted app needs Postgres, because Vercel's servers have no permanent disk and a SQLite file there would lose new tickets. I use it locally and in the tests too, so what I test is what runs live. The cost is that you need Postgres running before you start the app. All the SQL is in [`db.py`](backend/app/db.py).
 - **Tags are a JSON column.** The brief doesn't ask to filter by tag. If it did, I would move them to their own table.
-- **Mostly plain CSS.** Tailwind and Framer Motion are there only for the sidebar, which is adapted from an existing component. A next step would be to use one styling approach.
+- **Plain CSS and Tailwind side by side.** Tailwind styles the sidebar, top bar, search window and board, which came from or were built around Tailwind components. The rest is plain CSS, and both read the same color variables. A next step would be to use one styling approach.
 - **The server owns validation.** The form shows the server's messages instead of repeating the rules in React. The cost is one request to find out about a mistake.
 - **One process serves the API and the built frontend.** That keeps setup short and avoids CORS.
 
@@ -149,7 +178,7 @@ The tests run the real SDK against a local stand-in server, including a real tim
 
 ## With another day
 
-1. Full-text search in place of `LIKE`, which still reads every ticket when little matches.
+1. Full-text search in place of `ILIKE`, which still reads every ticket when little matches.
 2. Protection when two agents edit the same ticket. Today the last save wins.
 3. Logins, so the history can be trusted.
 4. A labelled set of tickets to measure how often the rules and the LLM are right.
@@ -157,7 +186,9 @@ The tests run the real SDK against a local stand-in server, including a real tim
 
 ## Credits
 
-The sidebar is adapted from [Sidebar by Manu Arora](https://21st.dev/@manuarora700/components/sidebar). The changes are listed at the top of [`sidebar.tsx`](frontend/src/components/ui/sidebar.tsx).
+- The sidebar is adapted from [Dashboard Sidebar by arunjdass](https://21st.dev/@arunjdass/components/dashboard-sidebar). The changes are listed at the top of [`dashboard-sidebar.tsx`](frontend/src/components/ui/dashboard-sidebar.tsx).
+- The board's look is adapted from [Kanban Board by themeocean](https://21st.dev/@themeocean/components/kanban-board). The changes are listed at the top of [`kanban-board.tsx`](frontend/src/components/ui/kanban-board.tsx).
+- The loading spinner is adapted from [Luma Spin by theritikk](https://21st.dev/@theritikk/components/luma-spin). It is in [`index.html`](frontend/index.html), so it can show before the app's JavaScript arrives.
 
 ## Time spent
 
@@ -166,4 +197,7 @@ _To be filled in._
 
 ## Where I used AI tools
 
-I used Claude to plan the work and to write the code, tests and this README. The app itself also calls Claude for the optional suggestions above.
+- **Synthetic data:** the first place I used AI was to draft the sample data: the 20 tickets and their comments in [`seed.py`](backend/app/seed.py), and the text templates in [`bulk.py`](backend/app/bulk.py) that a script combines into 100,000 tickets. None of it is real customer data. Priorities and types aren't written into the data; the app's own rules set them when it loads.
+- **UI:** I chose the sidebar, board and loading spinner components from [21st.dev](https://21st.dev), a library of community React components, and used Claude to adapt them to this app. All three are listed under [Credits](#credits).
+- **Code, tests and docs:** I used Claude to plan the work and to write the code, the tests and this README.
+- **Inside the app:** the optional **Suggest priority and tags** button calls Claude, as described under [LLM suggestions](#stretch-goal-llm-suggestions).

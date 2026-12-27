@@ -1,29 +1,40 @@
-/* Tailwind is used only by the sidebar. Its page reset is left out, so it
-   doesn't restyle the rest of the app. */
+/* Tailwind covers the sidebar, top bar, search window and board cards. Its page
+   reset is left out, so it doesn't restyle the rest of the app. */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css";
 
+/* Neutral throughout. Red is the only color, and only means urgent or failed. */
 :root {
-  --ink: #172b4d;
-  --muted: #56647d;
-  --line: #dcdfe4;
-  --control: #b3b9c4;
+  --ink: #171717;
+  --muted: #5f5f5f;
+  --line: #e4e4e4;
+  --control: #c4c4c4;
+  --field: #8a8a8a;
   --paper: #ffffff;
-  --wash: #f4f5f7;
-  --hover: #e9ebef;
-  --accent: #0c66e4;
-  --accent-dark: #0055cc;
-  --accent-wash: #e9f2ff;
-  --high: #c9372c;
-  --medium: #b65c02;
-  --low: #1d7afc;
-  --shadow: 0 8px 24px rgb(9 30 66 / 18%), 0 0 1px rgb(9 30 66 / 32%);
+  --canvas: #fafafa;
+  --wash: #f4f4f4;
+  --hover: #ececec;
+  --primary: #171717;
+  --primary-hover: #3a3a3a;
+  --urgent: #c2261c;
+  --urgent-wash: #fdeeec;
+  --shadow: 0 12px 32px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 8%);
   color: var(--ink);
   background: var(--paper);
   font:
     14px/1.45 "Hanken Grotesk Variable",
     system-ui,
     sans-serif;
+}
+
+@theme inline {
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--paper);
+  --color-muted: var(--wash);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-primary: var(--primary);
 }
 
 * {
@@ -55,8 +66,14 @@ textarea {
   color: inherit;
   background: var(--paper);
   border: 1px solid var(--control);
-  border-radius: 4px;
+  border-radius: 8px;
   padding: 6px 11px;
+}
+
+/* Darker than a button's border, because an empty field has only its border to show where it is. */
+input,
+textarea {
+  border-color: var(--field);
 }
 
 button {
@@ -66,24 +83,38 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+/* :where() adds no weight, so Tailwind's hover classes win over these. */
+button:where(:hover:not(:disabled)) {
   background: var(--wash);
+}
+
+button:where(:active:not(:disabled)) {
+  background: var(--hover);
 }
 
 button:disabled {
   opacity: 0.55;
-  cursor: default;
+  cursor: not-allowed;
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
   color: #fff;
   font-weight: 600;
 }
 
 button.primary:hover:not(:disabled) {
-  background: var(--accent-dark);
+  background: var(--primary-hover);
+}
+
+button.primary:active:not(:disabled) {
+  background: #000;
 }
 
 button.quiet,
@@ -99,6 +130,7 @@ button.quiet {
 button.quiet:hover:not(:disabled),
 button.picker:hover,
 button.picker[data-state="open"] {
+  color: var(--ink);
   background: var(--hover);
 }
 
@@ -119,18 +151,21 @@ button.link,
 button.link:hover:not(:disabled) {
   padding: 0;
   text-align: left;
-  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 3px;
   background: none;
   border: 0;
+  border-radius: 2px;
 }
 
 button.link:hover:not(:disabled) {
-  text-decoration: underline;
+  text-decoration-color: currentcolor;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .end {
@@ -171,34 +206,35 @@ button.lozenge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 600;
   white-space: nowrap;
-  border: 0;
-  border-radius: 3px;
+  border: 1px solid transparent;
+  border-radius: 6px;
 }
 
 .lozenge.open,
 button.lozenge.open:hover:not(:disabled) {
-  color: #44546f;
-  background: #dfe2e8;
+  color: var(--ink);
+  background: #e6e6e6;
 }
 
 .lozenge.in_progress,
 button.lozenge.in_progress:hover:not(:disabled) {
-  color: #09326c;
-  background: #cce0ff;
+  color: #fff;
+  background: var(--primary);
 }
 
 .lozenge.resolved,
 button.lozenge.resolved:hover:not(:disabled) {
-  color: #164b35;
-  background: #baf3db;
+  color: var(--muted);
+  background: var(--paper);
+  border-color: var(--control);
 }
 
 button.status-picker:hover:not(:disabled) {
-  filter: brightness(0.95);
+  box-shadow: 0 0 0 2px var(--control);
 }
 
 .priority {
@@ -207,52 +243,40 @@ button.status-picker:hover:not(:disabled) {
 }
 
 .priority.high {
-  color: var(--high);
+  color: var(--urgent);
 }
 
 .priority.medium {
-  color: var(--medium);
-}
-
-.priority.low {
-  color: var(--low);
+  color: var(--ink);
 }
 
 .type-icon {
-  display: grid;
+  display: flex;
   flex: none;
-  place-items: center;
-  width: 17px;
-  height: 17px;
-  color: #fff;
-  border-radius: 3px;
-}
-
-.type-icon.incident {
-  background: #c9372c;
-}
-
-.type-icon.question {
-  background: #6e5dc6;
-}
-
-.type-icon.request {
-  background: #1f845a;
+  color: var(--muted);
 }
 
 .avatar {
   display: inline-grid;
   flex: none;
   place-items: center;
-  color: #fff;
+  color: var(--ink);
   font-weight: 650;
   line-height: 1;
+  background: #e2e2e2;
   border-radius: 50%;
+}
+
+.avatar.solid {
+  color: #fff;
+  background: var(--primary);
+  border-radius: 8px;
 }
 
 .avatar.nobody {
   color: var(--muted);
-  background: #dfe2e8;
+  background: var(--paper);
+  border: 1px dashed var(--field);
 }
 
 .key {
@@ -276,10 +300,10 @@ button.status-picker:hover:not(:disabled) {
 .tag {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  padding: 1px 7px;
   font-size: 12.5px;
-  background: #e9ebef;
-  border-radius: 3px;
+  background: var(--hover);
+  border-radius: 6px;
   overflow-wrap: anywhere;
 }
 
@@ -297,8 +321,6 @@ button.status-picker:hover:not(:disabled) {
   font-size: 12px;
   font-weight: 600;
   text-align: center;
-  color: var(--ink);
-  background: #dfe2e8;
   border-radius: 10px;
 }
 
@@ -307,18 +329,18 @@ button.status-picker:hover:not(:disabled) {
 .menu {
   min-width: 190px;
   max-height: var(--radix-dropdown-menu-content-available-height);
-  padding: 6px 0;
+  padding: 5px;
   overflow-y: auto;
   background: var(--paper);
-  border-radius: 6px;
+  border-radius: 12px;
   box-shadow: var(--shadow);
   z-index: 40;
 }
 
 .menu-label {
-  padding: 4px 14px 6px;
+  padding: 5px 9px 6px;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--muted);
 }
 
@@ -326,20 +348,20 @@ button.status-picker:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 7px 14px;
+  padding: 7px 9px;
   cursor: pointer;
+  border-radius: 7px;
   outline: none;
 }
 
 .menu-item[data-highlighted] {
-  background: var(--accent-wash);
-  box-shadow: inset 2px 0 var(--accent);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--control);
 }
 
 .menu-check {
   display: flex;
   margin-left: auto;
-  color: var(--accent);
 }
 
 .box {
@@ -347,14 +369,14 @@ button.status-picker:hover:not(:disabled) {
   place-items: center;
   width: 16px;
   height: 16px;
-  border: 1.5px solid var(--control);
-  border-radius: 3px;
+  border: 1.5px solid var(--field);
+  border-radius: 4px;
 }
 
 .menu-item[data-state="checked"] .box {
   color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 .box > span {
@@ -362,11 +384,6 @@ button.status-picker:hover:not(:disabled) {
 }
 
 /* Page */
-
-.shell {
-  display: flex;
-  height: 100dvh;
-}
 
 .page {
   position: relative; /* keeps .sr-only text inside the scroll area */
@@ -376,6 +393,7 @@ button.status-picker:hover:not(:disabled) {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  background: var(--canvas);
   container-type: inline-size;
 }
 
@@ -383,39 +401,31 @@ button.status-picker:hover:not(:disabled) {
   flex: none;
 }
 
-.page-header,
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 28px;
-}
-
-.page-header {
-  padding-top: 18px;
-  padding-bottom: 14px;
-}
-
-.page-header .muted {
-  font-size: 13px;
-}
-
 h1 {
-  font-size: 23px;
+  font-size: 16px;
   font-weight: 650;
   line-height: 1.25;
 }
 
-button.me {
-  padding: 2px;
-  background: none;
-  border: 0;
-  border-radius: 50%;
+button.agent-switcher {
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  text-align: left;
+  border-color: transparent;
+}
+
+button.agent-switcher:hover,
+button.agent-switcher[data-state="open"] {
+  background: var(--hover);
 }
 
 .toolbar {
+  display: flex;
   flex-wrap: wrap;
-  padding-bottom: 14px;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 24px;
 }
 
 .search {
@@ -427,49 +437,46 @@ button.me {
 
 .search svg {
   position: absolute;
-  left: 9px;
+  left: 10px;
   color: var(--muted);
   pointer-events: none;
 }
 
 .search input {
   width: 100%;
-  padding-left: 31px;
+  padding-left: 32px;
 }
 
 .avatar-filter {
   display: flex;
-  margin: 0 6px;
+  gap: 2px;
+  margin: 0 4px;
 }
 
 .avatar-filter button {
-  padding: 0;
-  background: var(--paper);
-  border: 2px solid var(--paper);
+  justify-content: center;
+  padding: 1px;
+  background: none;
+  border: 2px solid transparent;
   border-radius: 50%;
 }
 
-.avatar-filter button + button {
-  margin-left: -5px;
-}
-
-.avatar-filter button:is(:hover, :focus-visible, [aria-pressed="true"]) {
-  z-index: 1;
+.avatar-filter button:hover:not(:disabled) {
+  border-color: var(--control);
 }
 
 .avatar-filter button[aria-pressed="true"] {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 
 button.filter.active {
-  color: var(--accent-dark);
-  background: var(--accent-wash);
-  border-color: var(--accent);
+  font-weight: 600;
+  border-color: var(--primary);
 }
 
 .filter .badge {
   color: #fff;
-  background: var(--accent);
+  background: var(--primary);
 }
 
 .count {
@@ -479,64 +486,59 @@ button.filter.active {
 }
 
 .empty {
-  padding: 48px 28px;
+  padding: 40px 24px;
   color: var(--muted);
 }
 
 .error {
   padding: 10px 14px;
-  color: #ae2e24;
-  background: #ffeceb;
-  border-radius: 4px;
+  color: var(--urgent);
+  background: var(--urgent-wash);
+  border-radius: 8px;
 }
 
 .page > .error {
-  margin: 0 28px 14px;
+  margin: 16px 24px 0;
 }
 
 .field-error {
   margin-top: 4px;
-  color: #ae2e24;
+  color: var(--urgent);
 }
 
 /* Board */
 
-.board {
+.board-scroll {
+  position: relative; /* keeps .sr-only text inside the scroll area */
   display: flex;
   flex: 1 0 auto;
-  flex-direction: column;
-  min-width: 720px;
-  padding: 0 28px 28px;
+  padding: 0 24px 24px;
 }
 
-/* Lets the columns scroll sideways on a narrow screen. */
-.page:has(.board) {
-  overflow-x: auto;
+.board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .board-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 14px;
 }
 
 .board-heads {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--paper);
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
 }
 
-.board-heads h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 11px 12px 7px;
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--muted);
-  background: var(--wash);
-  border-radius: 6px 6px 0 0;
+/* Lines up with the cards, not with the edge of the column. */
+.board-heads > h2 {
+  padding-inline: 17px;
 }
 
 .lane {
@@ -544,19 +546,17 @@ button.filter.active {
   flex-direction: column;
 }
 
-.lane:only-of-type {
-  flex: 1;
-}
-
+.lane:only-of-type,
 .lane:only-of-type .board-row {
   flex: 1;
 }
 
 .lane-title,
 .lane-title:hover:not(:disabled) {
+  align-self: start;
   gap: 9px;
-  padding: 12px 4px 8px;
-  font-weight: 620;
+  padding: 14px 8px 10px 4px;
+  font-weight: 600;
   background: none;
   border: 0;
 }
@@ -565,83 +565,30 @@ button.filter.active {
   font-weight: 400;
 }
 
+.lane-title > svg {
+  transition: transform 200ms;
+}
+
 .lane-title[aria-expanded="false"] > svg {
   transform: rotate(-90deg);
-}
-
-.board-column {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 7px;
-  min-height: 76px;
-  padding: 6px;
-  background: var(--wash);
-  border-radius: 6px;
-}
-
-.board-column > ul {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
-}
-
-.lane:only-of-type .board-column {
-  border-radius: 0 0 6px 6px;
 }
 
 .show-more {
   justify-content: center;
   width: 100%;
-  color: var(--muted);
+  margin-top: 10px;
 }
 
 .show-more[aria-disabled="true"] {
+  color: var(--muted);
   cursor: default;
-}
-
-.board-column.drop-target {
-  background: var(--accent-wash);
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.card-slot {
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.card-slot.dragging {
-  opacity: 0.35;
-}
-
-.card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 9px;
-  padding: 11px 12px 10px;
-  background: var(--paper);
-  border-radius: 4px;
-  box-shadow: 0 1px 2px rgb(9 30 66 / 22%), 0 0 1px rgb(9 30 66 / 30%);
-}
-
-.card-slot:hover .card {
-  background: #fafbfc;
-}
-
-.card.lifted {
-  cursor: grabbing;
-  box-shadow: var(--shadow);
-  rotate: 2deg;
-}
-
-.card-subject {
-  overflow-wrap: anywhere;
 }
 
 .card-footer {
   display: flex;
   align-items: center;
   gap: 7px;
+  margin-top: 12px;
 }
 
 .card-footer > :not(.card-age) {
@@ -657,10 +604,39 @@ button.filter.active {
   white-space: nowrap;
 }
 
+/* When three columns get too narrow to read, the board scrolls sideways and
+   stops at each column. */
+@container (max-width: 700px) {
+  .board-scroll {
+    display: block;
+    padding: 0 16px 20px;
+    overflow-x: auto;
+    scroll-padding: 16px;
+    scroll-snap-type: x proximity;
+  }
+
+  .board {
+    width: max-content;
+  }
+
+  .board-row {
+    grid-template-columns: repeat(3, min(80cqw, 300px));
+  }
+
+  .board-row > * {
+    scroll-snap-align: start;
+  }
+
+  .lane-title {
+    position: sticky;
+    left: 0;
+  }
+}
+
 /* List */
 
 .table-wrap {
-  padding: 0 28px;
+  padding: 0 24px;
 }
 
 .table-wrap > .muted {
@@ -677,10 +653,10 @@ button.filter.active {
   gap: 8px;
   padding: 10px 0;
   white-space: nowrap;
-  background: var(--paper);
+  background: var(--canvas);
   border-top: 1px solid var(--line);
   /* Browsers can draw the bar a few pixels high until the first scroll. */
-  box-shadow: 0 10px 0 var(--paper);
+  box-shadow: 0 10px 0 var(--canvas);
 }
 
 .pagination ol {
@@ -711,15 +687,15 @@ button.filter.active {
 .pagination [aria-current="page"],
 .pagination [aria-current="page"]:hover:not(:disabled) {
   font-weight: 650;
-  color: var(--accent-dark);
-  background: var(--accent-wash);
-  border-color: var(--accent);
+  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 .pagination [aria-disabled="true"],
 .pagination [aria-disabled="true"]:hover:not(:disabled) {
   color: var(--muted);
-  cursor: default;
+  cursor: not-allowed;
   background: none;
   border-color: var(--line);
 }
@@ -736,7 +712,11 @@ button.filter.active {
 table {
   width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
+  background: var(--paper);
+  border: solid var(--line);
+  border-width: 0 1px 1px;
+  border-radius: 0 0 12px 12px;
+  border-spacing: 0;
 }
 
 th {
@@ -746,6 +726,22 @@ th {
   padding: 0;
   text-align: left;
   background: var(--wash);
+  border: solid var(--line);
+  border-width: 1px 0;
+}
+
+/* The heading draws the top of the frame, because it sticks while the rows
+   scroll. The frame isn't on the cells, as the outer columns can be hidden. */
+tr:last-child td {
+  border-bottom: 0;
+}
+
+tr:last-child td:first-child {
+  border-bottom-left-radius: 11px;
+}
+
+tr:last-child td:last-child {
+  border-bottom-right-radius: 11px;
 }
 
 th > span,
@@ -756,18 +752,19 @@ th button:hover:not(:disabled) {
   width: 100%;
   padding: 9px 8px;
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--muted);
   background: none;
   border: 0;
 }
 
-th button:hover:not(:disabled) {
+th button:hover:not(:disabled),
+th[aria-sort] button {
   color: var(--ink);
 }
 
 td {
-  height: 42px;
+  height: 44px;
   padding: 0 8px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -780,7 +777,7 @@ td:has(.picker) {
 }
 
 tbody tr:hover {
-  background: #fafbfc;
+  background: var(--canvas);
 }
 
 .col-type {
@@ -792,11 +789,11 @@ tbody tr:hover {
 }
 
 .col-status {
-  width: 124px;
+  width: 128px;
 }
 
 .col-priority {
-  width: 104px;
+  width: 108px;
 }
 
 .col-assignee {
@@ -830,45 +827,50 @@ button.subject:hover:not(:disabled) {
   width: 100%;
   padding: 9px 0;
   overflow: hidden;
+  font-weight: 550;
   text-align: left;
   text-overflow: ellipsis;
   background: none;
   border: 0;
 }
 
-button.subject:hover {
-  color: var(--accent);
+button.subject:hover:not(:disabled) {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 td button:focus-visible {
   outline-offset: -2px;
 }
 
-@container (max-width: 1100px) {
+@container (max-width: 1260px) {
   .col-customer,
   .col-tags {
     display: none;
   }
 }
 
-@container (max-width: 760px) {
+/* Below this, the other columns would leave the subject only a few letters. */
+@container (max-width: 940px) {
   .col-type,
+  .col-received {
+    display: none;
+  }
+}
+
+@container (max-width: 760px) {
   .col-assignee,
-  .col-received,
   .pagination form {
     display: none;
   }
 }
 
 @container (max-width: 520px) {
-  .page-header,
   .toolbar {
-    padding-left: 16px;
-    padding-right: 16px;
+    gap: 8px;
+    padding: 12px 16px;
   }
 
-  .board,
   .table-wrap {
     padding-left: 16px;
     padding-right: 16px;
@@ -900,23 +902,24 @@ td button:focus-visible {
 .summary {
   display: grid;
   gap: 16px;
-  padding: 4px 28px 28px;
+  padding: 20px 24px 28px;
 }
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: 1.5fr repeat(3, 1fr);
   gap: 12px;
 }
 
 .tile {
   display: grid;
   gap: 2px;
+  align-content: center;
   padding: 14px 18px;
   text-align: left;
   color: var(--muted);
   border-color: var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
 }
 
 .tile strong {
@@ -924,6 +927,23 @@ td button:focus-visible {
   font-weight: 650;
   line-height: 1.2;
   color: var(--ink);
+}
+
+.tile:first-child,
+.tile:first-child:hover:not(:disabled) {
+  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.tile:first-child:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.tile:first-child strong {
+  font-size: 40px;
+  line-height: 1.1;
+  color: inherit;
 }
 
 .summary-columns {
@@ -944,10 +964,30 @@ td button:focus-visible {
   }
 }
 
+@container (max-width: 520px) {
+  .summary {
+    padding: 16px 16px 24px;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .tile {
+    padding: 12px;
+  }
+
+  .tile:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .box-section {
   padding: 16px 18px;
+  background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
 }
 
 .box-section h2 {
@@ -960,17 +1000,23 @@ td button:focus-visible {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) minmax(28px, max-content);
   gap: 12px;
-  width: 100%;
+  width: calc(100% + 16px);
   padding: 6px 8px;
   margin: 0 -8px;
   text-align: left;
   border: 0;
 }
 
+@container (max-width: 520px) {
+  .bars button {
+    grid-template-columns: 128px minmax(0, 1fr) minmax(24px, max-content);
+  }
+}
+
 .bar {
   display: block;
-  height: 14px;
-  background: var(--accent);
+  height: 12px;
+  background: var(--primary);
   border-radius: 0 4px 4px 0;
 }
 
@@ -1024,24 +1070,29 @@ td button:focus-visible {
   align-items: start;
   padding: 5vh 20px;
   overflow-y: auto;
-  background: rgb(9 30 66 / 50%);
+  background: rgb(0 0 0 / 45%);
 }
 
 .dialog {
   width: 100%;
   background: var(--paper);
-  border-radius: 8px;
+  border-radius: 16px;
   box-shadow: var(--shadow);
   outline: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .overlay {
+  .overlay,
+  .sheet-overlay {
     animation: fade 120ms ease-out;
   }
 
   .dialog {
     animation: rise 160ms ease-out;
+  }
+
+  .sheet {
+    animation: slide-in 200ms ease-out;
   }
 
   @keyframes fade {
@@ -1053,6 +1104,12 @@ td button:focus-visible {
   @keyframes rise {
     from {
       transform: translateY(10px);
+    }
+  }
+
+  @keyframes slide-in {
+    from {
+      transform: translateX(-100%);
     }
   }
 }
@@ -1068,6 +1125,30 @@ td button:focus-visible {
 .dialog-footer {
   justify-content: flex-end;
   padding: 14px 24px 20px;
+}
+
+.search-overlay {
+  padding-top: 14vh;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  font-size: 16px;
+  background: none;
+  border: 0;
+}
+
+/* The only field in the window, so the caret already shows it has the focus. */
+.search-input:focus-visible {
+  outline: none;
+}
+
+.dialog:has(.search-input:focus-visible) {
+  box-shadow:
+    var(--shadow),
+    0 0 0 2px var(--primary);
 }
 
 .create-dialog {
@@ -1090,7 +1171,7 @@ td button:focus-visible {
 
 .create label {
   margin-bottom: 4px;
-  font-weight: 620;
+  font-weight: 600;
 }
 
 .create :is(input, textarea) + label,
@@ -1099,7 +1180,7 @@ td button:focus-visible {
 }
 
 .create [aria-invalid="true"] {
-  border-color: var(--high);
+  border-color: var(--urgent);
 }
 
 .create > .muted {
@@ -1158,7 +1239,7 @@ button.subject-button {
 .suggestion {
   padding: 13px 15px;
   background: var(--wash);
-  border-radius: 6px;
+  border-radius: 12px;
 }
 
 .suggestion .muted {
@@ -1208,10 +1289,14 @@ button.subject-button {
   border-radius: 0;
 }
 
+.tabs button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
 .tabs button[data-state="active"] {
-  font-weight: 620;
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  font-weight: 600;
+  color: var(--ink);
+  border-bottom-color: var(--primary);
 }
 
 .ticket-side {
@@ -1227,7 +1312,7 @@ button.subject-button {
   margin-top: 14px;
   padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
 }
 
 .ticket-side dl > div {
@@ -1264,13 +1349,17 @@ button.subject-button {
 }
 
 @media (max-width: 860px) {
-  .overlay {
+  .overlay:not(.search-overlay) {
     padding: 0;
   }
 
-  .dialog {
+  .overlay:not(.search-overlay) > .dialog {
     min-height: 100dvh;
     border-radius: 0;
+  }
+
+  .search-overlay {
+    padding: 12px;
   }
 
   .ticket-body {
@@ -1301,37 +1390,43 @@ button.subject-button {
   gap: 14px;
   padding: 13px 15px;
   background: var(--paper);
-  border-left: 4px solid var(--high);
-  border-radius: 6px;
+  border: 1px solid var(--urgent);
+  border-radius: 12px;
   box-shadow: var(--shadow);
 }
 
-/* Sidebar */
+/* Fingers need bigger targets than a mouse. */
+@media (max-width: 767.98px), (pointer: coarse) {
+  button:where(:not(.link)),
+  input {
+    min-height: 44px;
+  }
 
-.sidebar-item {
-  gap: 12px;
-  width: 100%;
-  height: 36px;
-  margin-bottom: 4px;
-  padding: 0 7px;
-  background: none;
-  border-color: transparent;
-}
+  /* Keeps the status buttons in neighboring rows apart. */
+  td {
+    height: 54px;
+  }
 
-.sidebar-item:hover:not(:disabled) {
-  background: var(--hover);
-}
+  button.icon-button,
+  .avatar-filter button,
+  .tag button,
+  .dialog-header .picker {
+    justify-content: center;
+    min-width: 44px;
+  }
 
-.sidebar-item[aria-current="page"] {
-  color: var(--accent-dark);
-  font-weight: 620;
-  background: var(--accent-wash);
-}
+  .tabs button {
+    min-width: 44px;
+  }
 
-/* Matches the width where the sidebar becomes a top bar */
+  button.link,
+  .ticket-side dd button.link {
+    padding: 11px 0;
+  }
 
-@media (max-width: 767.98px) {
-  .shell {
-    flex-direction: column;
+  /* Smaller text makes iPhones zoom in when a field is tapped. */
+  input,
+  textarea {
+    font-size: 16px;
   }
 }

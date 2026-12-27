@@ -8,7 +8,8 @@ import {
   type Activity,
 } from "../api";
 import { useTicketCounts } from "../pages";
-import { NO_FILTERS, total, UNASSIGNED, type Filters } from "../tickets";
+import { usePreloader } from "../preloader";
+import { NO_FILTERS, total, UNASSIGNED, UNRESOLVED, type Filters } from "../tickets";
 import { useWorkspace } from "../workspace";
 import { ActivityFeed } from "./ActivityFeed";
 import { PriorityLabel, STATUS_LABELS, TypeLabel } from "./labels";
@@ -26,6 +27,7 @@ export function Summary({ onShow, broken }: Props) {
   const { agents, saves, reloads } = useWorkspace();
   const name = useAgentName();
   const counts = useTicketCounts(NO_FILTERS);
+  usePreloader(counts === null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [error, setError] = useState("");
 
@@ -41,19 +43,19 @@ export function Summary({ onShow, broken }: Props) {
   if (counts === null) return broken ? null : <p className="empty">Loading tickets…</p>;
 
   const unresolved = counts.filter((row) => row.status !== "resolved");
-  const UNRESOLVED: Filters = { ...NO_FILTERS, status: ["open", "in_progress"] };
 
+  // Unassigned leads and is styled to stand out: those tickets have nobody working on them.
   const tiles = [
-    ...STATUSES.map((status) => ({
-      label: STATUS_LABELS[status],
-      count: total(counts, (row) => row.status === status),
-      filters: { ...NO_FILTERS, status: [status] },
-    })),
     {
       label: "Unassigned",
       count: total(unresolved, (row) => row.assignee === null),
       filters: { ...UNRESOLVED, assignee: [UNASSIGNED] },
     },
+    ...STATUSES.map((status) => ({
+      label: STATUS_LABELS[status],
+      count: total(counts, (row) => row.status === status),
+      filters: { ...NO_FILTERS, status: [status] },
+    })),
   ];
 
   return (

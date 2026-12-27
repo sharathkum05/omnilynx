@@ -1,22 +1,27 @@
+import {
+  Bars3Icon,
+  ChevronDoubleLeftIcon,
+  ChevronDoubleRightIcon,
+} from "@heroicons/react/20/solid";
 import { PlusIcon } from "@heroicons/react/16/solid";
 import { Toast } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, getTicket, listAgents, type Agent } from "./api";
 import { AppSidebar } from "./components/AppSidebar";
 import { CreateDialog } from "./components/CreateDialog";
-import { agentOptions } from "./components/pickers";
+import { SearchDialog } from "./components/SearchDialog";
 import { Summary } from "./components/Summary";
 import type { GroupBy } from "./components/TicketBoard";
 import { TicketDialog } from "./components/TicketDialog";
 import { Tickets } from "./components/Tickets";
-import { Avatar } from "./components/ui/Avatar";
-import { Picker } from "./components/ui/menus";
-import { go, useRoute, type View } from "./route";
+import { useSidebar } from "./components/ui/dashboard-sidebar";
+import { hidePreloader, usePreloader } from "./preloader";
+import { mainQueues, matchingQueue, teamQueues } from "./queues";
+import { go, useRoute, VIEW_TITLES, type View } from "./route";
 import { useTicketStore } from "./store";
 import { NO_FILTERS, type Filters } from "./tickets";
 import { WorkspaceContext } from "./workspace";
 
-const TITLES: Record<View, string> = { summary: "Summary", board: "Board", list: "List" };
 const ME_KEY = "ticket-triage-agent";
 
 export function App() {
@@ -27,9 +32,12 @@ export function App() {
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [filters, setFilters] = useState(NO_FILTERS);
+  const [chosenQueue, setChosenQueue] = useState<string>();
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [creating, setCreating] = useState(false);
+  const [searching, setSearching] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const sidebar = useSidebar();
 
   const me = agents.find((agent) => agent.id === chosenAgent)?.id ?? agents[0]?.id ?? "";
   const onLoadError = useCallback((error: unknown) => setLoadError(errorText(error)), []);
@@ -39,6 +47,12 @@ export function App() {
   useEffect(() => {
     listAgents().then(setAgents, onLoadError);
   }, [reloads, onLoadError]);
+
+  usePreloader(agents.length === 0);
+  useEffect(() => {
+    // The error and its Try again button are underneath.
+    if (loadError) hidePreloader();
+  }, [loadError]);
 
   const open = useCallback((id: string) => go(view, id), [view]);
   const workspace = useMemo(
@@ -62,15 +76,19 @@ export function App() {
     };
   }, [missing, reloads, revision, receive]);
 
-  const dialogOpen = creating || openTicket !== undefined;
+  const dialogOpen = creating || searching || openTicket !== undefined;
 
-  // C creates a ticket and / searches, unless the agent is typing.
+  // C creates a ticket and / filters this page, unless the agent is typing.
+  // Command or Control K searches from anywhere.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement;
-      if (dialogOpen || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (target.matches("input, textarea") || target.closest("[role=menu]")) return;
-      if (event.key === "c") setCreating(true);
+      if (dialogOpen || event.altKey) return;
+      if (event.metaKey || event.ctrlKey) {
+        if (event.key !== "k") return;
+        setSearching(true);
+      } else if (target.matches("input, textarea") || target.closest("[role=menu]")) return;
+      else if (event.key === "c") setCreating(true);
       else if (event.key === "/") searchRef.current?.focus();
       else return;
       event.preventDefault();
@@ -79,76 +97,106 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dialogOpen]);
 
+  const queue =
+    view === "list"
+      ? matchingQueue([...mainQueues(me), ...teamQueues(agents)], filters, chosenQueue)
+      : undefined;
+
   function changeView(next: View) {
+    // From a queue, List means every ticket.
+    if (next === "list" && queue) setFilters(NO_FILTERS);
     // The board shows every status, so a status filter would empty its columns.
     if (next === "board") setFilters((current) => ({ ...current, status: [] }));
     go(next);
   }
 
+  function showInList(next: Filters) {
+    setFilters(next);
+    go("list");
+  }
+
   // Back and Forward can also reach the board, so ignore a status filter there.
   const activeFilters: Filters = view === "board" ? { ...filters, status: [] } : filters;
+
+  const ToggleIcon = sidebar.narrow
+    ? Bars3Icon
+    : sidebar.open
+      ? ChevronDoubleLeftIcon
+      : ChevronDoubleRightIcon;
 
   return (
     <WorkspaceContext value={workspace}>
       <Toast.Provider swipeDirection="right">
-        <div className="shell">
-          <AppSidebar view={view} onViewChange={changeView} onCreate={() => setCreating(true)} />
+        <div className="flex h-dvh">
+          <AppSidebar
+            sidebar={sidebar}
+            view={view}
+            queue={queue}
+            onView={changeView}
+            onQueue={(chosen) => {
+              setChosenQueue(chosen.id);
+              showInList(chosen.filters);
+            }}
+            onSearch={() => setSearching(true)}
+            onAgent={(id) => {
+              localStorage.setItem(ME_KEY, id);
+              setChosenAgent(id);
+            }}
+          />
 
-          {/* The key starts each view at the top, not at the last one's scroll position. */}
-          <main key={view} className="page">
-            <header className="page-header">
-              <div>
-                <p className="muted">Customer support</p>
-                <h1>{TITLES[view]}</h1>
-              </div>
-              <button className="primary end" onClick={() => setCreating(true)}>
-                <PlusIcon className="size-4" /> Create
+          <main className="flex min-w-0 flex-1 flex-col">
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-3 md:px-4">
+              <button
+                className="quiet icon-button"
+                aria-label={sidebar.narrow ? undefined : "Sidebar"}
+                aria-expanded={sidebar.open}
+                aria-controls="sidebar"
+                onClick={sidebar.toggle}
+              >
+                <ToggleIcon className="size-5" aria-hidden />
+                {sidebar.narrow && "Menu"}
               </button>
-              {me && (
-                <Picker
-                  name="Working as"
-                  className="me"
-                  value={me}
-                  options={agentOptions(agents)}
-                  onChange={(id) => {
-                    localStorage.setItem(ME_KEY, id);
-                    setChosenAgent(id);
-                  }}
-                >
-                  <Avatar agentId={me} size={34} />
-                </Picker>
-              )}
+              <p className="muted hidden md:block">Customer support</p>
+              <span className="muted hidden md:block" aria-hidden>
+                /
+              </span>
+              <h1 className="clip">{queue?.title ?? VIEW_TITLES[view]}</h1>
+              <button className="primary end" onClick={() => setCreating(true)}>
+                <PlusIcon className="size-4" aria-hidden /> Create ticket
+              </button>
             </header>
-            {loadError && (
-              <div className="error" role="alert">
-                {loadError}{" "}
-                <button
-                  onClick={() => {
-                    setLoadError("");
-                    setReloads((count) => count + 1);
-                  }}
-                >
-                  Try again
-                </button>
-              </div>
-            )}
-            {view === "summary" ? (
-              <Summary
-                broken={loadError !== ""}
-                onShow={(next) => {
-                  setFilters(next);
-                  go("list");
-                }}
-              />
-            ) : (
-              <Tickets
-                filters={activeFilters}
-                onFilters={setFilters}
-                searchRef={searchRef}
-                broken={loadError !== ""}
-                board={view === "board" ? { groupBy, onGroupBy: setGroupBy } : undefined}
-              />
-            )}
+
+            {/* The key starts each view at the top, not at the last one's scroll position. */}
+            <div key={view} className="page">
+              {loadError && (
+                <div className="error" role="alert">
+                  {loadError}{" "}
+                  <button
+                    onClick={() => {
+                      setLoadError("");
+                      setReloads((count) => count + 1);
+                    }}
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+              {view === "summary" ? (
+                <Summary broken={loadError !== ""} onShow={showInList} />
+              ) : (
+                <Tickets
+                  filters={activeFilters}
+                  onFilters={setFilters}
+                  searchRef={searchRef}
+                  broken={loadError !== ""}
+                  board={
+                    view === "board"
+                      ? { groupBy, onGroupBy: setGroupBy, onCreate: () => setCreating(true) }
+                      : undefined
+                  }
+                />
+              )}
+            </div>
           </main>
         </div>
 
@@ -162,6 +210,20 @@ export function App() {
               setCreating(false);
               store.add(ticket);
               open(ticket.id);
+            }}
+          />
+        )}
+        {searching && (
+          <SearchDialog
+            error={loadError}
+            onClose={() => setSearching(false)}
+            onOpen={(id) => {
+              setSearching(false);
+              open(id);
+            }}
+            onShowAll={(q) => {
+              setSearching(false);
+              showInList({ ...NO_FILTERS, q });
             }}
           />
         )}

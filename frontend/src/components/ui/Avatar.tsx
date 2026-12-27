@@ -1,29 +1,26 @@
 import { UserIcon } from "@heroicons/react/16/solid";
+import { cn } from "../../lib/utils";
 import { useWorkspace } from "../../workspace";
 
-// Dark enough for white initials.
-const COLORS = ["#6e5dc6", "#1f6a83", "#ae2e24", "#216e4e", "#974f0c", "#943d73"];
+interface Props {
+  agentId: string | null;
+  size?: number;
+  /** Dark, for the agent using the app. */
+  solid?: boolean;
+}
 
 /** Decorative: always put the name beside it, or on the element around it. */
-export function Avatar({ agentId, size = 24 }: { agentId: string | null; size?: number }) {
+export function Avatar({ agentId, size = 24, solid }: Props) {
   const { agents } = useWorkspace();
-  const index = agents.findIndex((agent) => agent.id === agentId);
-  const style = { width: size, height: size, fontSize: size * 0.4 };
-  if (index < 0) {
-    return (
-      <span className="avatar nobody" style={style} aria-hidden>
-        <UserIcon width={size * 0.62} />
-      </span>
-    );
-  }
-  const initials = agents[index].name.split(" ").map((word) => word[0]);
+  const agent = agents.find(({ id }) => id === agentId);
+  const initials = agent?.name.split(" ").map((word) => word[0]);
   return (
     <span
-      className="avatar"
-      style={{ ...style, background: COLORS[index % COLORS.length] }}
+      className={cn("avatar", !agent && "nobody", solid && "solid")}
+      style={{ width: size, height: size, fontSize: size * 0.4 }}
       aria-hidden
     >
-      {initials.slice(0, 2).join("")}
+      {initials ? initials.slice(0, 2).join("") : <UserIcon width={size * 0.6} />}
     </span>
   );
 }

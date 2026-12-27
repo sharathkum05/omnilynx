@@ -2,6 +2,7 @@ import { ArrowDownIcon, ArrowUpIcon } from "@heroicons/react/16/solid";
 import { useRef, useState } from "react";
 import { age } from "../age";
 import { useTicketPage } from "../pages";
+import { usePreloader } from "../preloader";
 import { filterParams, ticketKey, type Filters, type Sort, type SortColumn } from "../tickets";
 import { useWorkspace } from "../workspace";
 import { Tags } from "./labels";
@@ -39,6 +40,7 @@ export function TicketList({ filters, total }: Props) {
   const [chosen, setChosen] = useState({ view, page: 1 });
   const page = chosen.view === view ? Math.min(chosen.page, pageCount(total, PAGE_SIZE)) : 1;
   const { rows, loading } = useTicketPage(filters, sort, page, PAGE_SIZE);
+  usePreloader(rows === null);
 
   function changePage(next: number) {
     setChosen({ view, page: next });

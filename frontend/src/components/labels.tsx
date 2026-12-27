@@ -1,4 +1,8 @@
-import { BoltIcon, InboxIcon, QuestionMarkCircleIcon } from "@heroicons/react/16/solid";
+import {
+  ExclamationTriangleIcon,
+  InboxArrowDownIcon,
+  QuestionMarkCircleIcon,
+} from "@heroicons/react/16/solid";
 import {
   Bars2Icon,
   ChevronDoubleUpIcon,
@@ -35,9 +39,9 @@ const PRIORITY_ICONS: Record<Priority, Icon> = {
 };
 
 const TYPE_ICONS: Record<TicketType, Icon> = {
-  incident: BoltIcon,
+  incident: ExclamationTriangleIcon,
   question: QuestionMarkCircleIcon,
-  request: InboxIcon,
+  request: InboxArrowDownIcon,
 };
 
 export function StatusLozenge({ status }: { status: Status }) {
@@ -69,8 +73,8 @@ export function TypeLabel({ type, iconOnly }: { type: TicketType; iconOnly?: boo
   const Icon = TYPE_ICONS[type];
   return (
     <span className="icon-label" title={iconOnly ? TYPE_LABELS[type] : undefined}>
-      <span className={`type-icon ${type}`} aria-hidden>
-        <Icon className="size-3.5" />
+      <span className="type-icon" aria-hidden>
+        <Icon className="size-4" />
       </span>
       <span className={iconOnly ? "sr-only" : undefined}>{TYPE_LABELS[type]}</span>
     </span>

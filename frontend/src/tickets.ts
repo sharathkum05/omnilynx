@@ -26,6 +26,8 @@ export interface Filters {
 
 export const NO_FILTERS: Filters = { q: "", status: [], priority: [], type: [], assignee: [] };
 
+export const UNRESOLVED: Filters = { ...NO_FILTERS, status: ["open", "in_progress"] };
+
 export const hasFilters = ({ q, ...lists }: Filters) =>
   q.trim() !== "" || Object.values(lists).some((list) => list.length > 0);
 
