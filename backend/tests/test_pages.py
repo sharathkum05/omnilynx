@@ -1,9 +1,9 @@
-import os
-
+import psycopg
 import pytest
+from psycopg.rows import dict_row
 
 from app import db
-from app.db import INDEXES, SORTS
+from app.db import SORTS
 from app.schemas import TicketFilters
 from app.seed import seed_if_empty
 
@@ -134,11 +134,11 @@ def test_bad_page_settings_are_rejected(client, params):
 def test_filters_take_several_values_and_unassigned(client):
     seed_if_empty()
     [everything] = pages(client)
-    [found] = pages(client, status=["open", "in_progress"], assignee=["maya", "unassigned"])
+    [found] = pages(client, status=["open", "in_progress"], assignee=["sharath", "unassigned"])
     assert ids(found) == [
         t["id"]
         for t in everything
-        if t["status"] != "resolved" and t["assignee"] in ("maya", None)
+        if t["status"] != "resolved" and t["assignee"] in ("sharath", None)
     ]
     assert found
 
@@ -176,24 +176,38 @@ def test_counts_match_the_tickets(client):
     assert sum(row["count"] for row in counts) == len(found) > 0
 
 
-@pytest.mark.skipif("TEST_DATABASE_URL" in os.environ, reason="reads SQLite's query plan")
+class Recorder:
+    """A connection that keeps the last query it ran."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def execute(self, query, params=()):
+        self.last = query, params
+        return self.conn.execute(query, params)
+
+
 @pytest.mark.parametrize("sort", SORTS)
 def test_every_order_uses_an_index_without_sorting(client, sort):
     seed_if_empty()
-    seen = []
     with db.connect() as conn:
-        conn.set_trace_callback(seen.append)
-        token = db._shared.set(conn)
+        recorder = Recorder(conn)
+        token = db._shared.set(recorder)
         try:
             _, cursor = db.list_tickets(sort=sort, limit=2)
             db.list_tickets(sort=sort, limit=2, cursor=cursor)
-            plan = conn.execute(f"EXPLAIN QUERY PLAN {seen[-1]}").fetchall()
         finally:
             db._shared.reset(token)
-    steps = [row["detail"] for row in plan]
-    assert len(steps) == 1 and steps[0].startswith("SEARCH"), steps
-    if sort != "key":
-        assert f"tickets_by_{sort}" in steps[0] and f"tickets_by_{sort}" in INDEXES
+        # With 20 tickets, reading them all is cheapest, so rule that out to
+        # see whether the index can do the job.
+        conn.execute("SET LOCAL enable_seqscan = off")
+        conn.execute("SET LOCAL enable_bitmapscan = off")
+        query, params = recorder.last
+        rows = psycopg.ClientCursor(conn, row_factory=dict_row).execute(f"EXPLAIN {query}", params)
+        plan = "\n".join(row["QUERY PLAN"] for row in rows)
+    assert "Sort" not in plan, plan
+    index = "tickets_pkey" if sort == "key" else f"tickets_by_{sort}"
+    assert f"using {index} on tickets" in plan and "Index Cond" in plan, plan
 
 
 def test_filters_default_to_everything(client):

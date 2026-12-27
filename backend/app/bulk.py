@@ -1,6 +1,6 @@
 """Fill a separate database with many tickets, to try the app at scale.
 
-    TICKETS_DB=tickets-100k.db python -m app.bulk 100000
+    DATABASE_URL=postgresql://localhost/ticket_triage_100k python -m app.bulk 100000
 """
 
 import json
@@ -8,6 +8,8 @@ import os
 import random
 import sys
 from datetime import datetime, timedelta, timezone
+
+from psycopg.conninfo import conninfo_to_dict
 
 from . import db
 from .agents import AGENT_IDS
@@ -80,7 +82,7 @@ def fill(count: int) -> int:
             missing = max(0, count - have)
             for start in range(0, missing, BATCH):
                 rows = [_ticket(rng) for _ in range(min(BATCH, missing - start))]
-                marks = ", ".join("?" * len(rows[0]))
+                marks = ", ".join(["%s"] * len(rows[0]))
                 conn.execute(
                     "INSERT INTO tickets (customer_email, subject, body, created_at, status, "
                     "priority, tags, type, assignee) VALUES "
@@ -98,6 +100,10 @@ def fill(count: int) -> int:
 if __name__ == "__main__":
     if len(sys.argv) != 2 or not sys.argv[1].isdecimal():
         sys.exit("Say how many tickets the database should have, such as: python -m app.bulk 100000")
-    if not os.environ.get("TICKETS_DB"):
-        sys.exit("Set TICKETS_DB to a separate file, so your own tickets are left alone.")
-    print(f"Added {fill(int(sys.argv[1])):,} tickets to {os.environ['TICKETS_DB']}.")
+    name = conninfo_to_dict(os.environ.get("DATABASE_URL", "")).get("dbname", "")
+    if not name.endswith("_100k"):
+        sys.exit(
+            "Set DATABASE_URL to a separate database whose name ends in _100k, "
+            "so your own tickets are left alone."
+        )
+    print(f"Added {fill(int(sys.argv[1])):,} tickets to {name}.")

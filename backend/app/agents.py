@@ -5,10 +5,9 @@ is making it. That is enough for assignment and history, but it is not security.
 """
 
 AGENTS = [
-    {"id": "maya", "name": "Maya Chen"},
-    {"id": "daniel", "name": "Daniel Okafor"},
-    {"id": "sara", "name": "Sara Lindqvist"},
-    {"id": "arjun", "name": "Arjun Mehta"},
+    {"id": "sharath", "name": "Sharath"},
+    {"id": "noah", "name": "Noah Levan"},
+    {"id": "boris", "name": "Boris"},
 ]
 
 AGENT_IDS = {agent["id"] for agent in AGENTS}

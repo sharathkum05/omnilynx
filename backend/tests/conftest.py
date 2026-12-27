@@ -4,22 +4,28 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import db, main
+
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql://localhost/ticket_triage_test"
+)
+
+
+@pytest.fixture(scope="session")
+def test_database():
+    """A database only for tests. DATABASE_URL is never used, because tests drop tables."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+        db.create_database()
+    return TEST_DATABASE_URL
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    """The real app on a new, empty database, with no LLM key.
-
-    Set TEST_DATABASE_URL to run on Postgres. Its ticket tables are dropped each time.
-    """
-    if url := os.environ.get("TEST_DATABASE_URL"):
-        with psycopg.connect(url) as conn:
-            conn.execute("DROP TABLE IF EXISTS activity, tickets")
-        monkeypatch.delenv("TICKETS_DB", raising=False)
-        monkeypatch.setenv("DATABASE_URL", url)
-    else:
-        monkeypatch.setenv("TICKETS_DB", str(tmp_path / "test.db"))
+def client(test_database, monkeypatch):
+    """The real app on new, empty tables, with no LLM key."""
+    with psycopg.connect(test_database) as conn:
+        conn.execute("DROP TABLE IF EXISTS activity, tickets")
+    monkeypatch.setenv("DATABASE_URL", test_database)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(main, "seed_if_empty", lambda: None)
     with TestClient(main.app) as test_client:
