@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/16/solid";
 
 interface Props {
   page: number;
@@ -30,7 +30,7 @@ export function Pagination({ page, size, total, onPage }: Props) {
 
       {/* Not `disabled`, which would drop keyboard focus on the first and last page. */}
       <button className="end" aria-disabled={page === 1} onClick={() => step(page - 1)}>
-        <ChevronLeft size={16} aria-hidden /> Previous
+        <ChevronLeftIcon className="size-4" /> Previous
       </button>
       <span className="page-now">
         Page {page.toLocaleString()} of {pages.toLocaleString()}
@@ -53,7 +53,7 @@ export function Pagination({ page, size, total, onPage }: Props) {
         ))}
       </ol>
       <button aria-disabled={page === pages} onClick={() => step(page + 1)}>
-        Next <ChevronRight size={16} aria-hidden />
+        Next <ChevronRightIcon className="size-4" />
       </button>
 
       {pages > MAX_NUMBERS && (

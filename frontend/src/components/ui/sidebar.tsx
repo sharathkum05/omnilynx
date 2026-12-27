@@ -7,7 +7,7 @@
  * - Dark mode classes are removed, because the rest of the app is light only.
  */
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, X } from "lucide-react";
+import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
@@ -66,7 +66,7 @@ function MobileSidebar({ children }: { children: ReactNode }) {
   return (
     <div className="flex justify-end bg-neutral-100 px-2 py-1 md:hidden">
       <button className="quiet" aria-label="Open menu" onClick={() => setOpen(true)}>
-        <Menu className="block h-5 w-5" />
+        <Bars3Icon className="block h-5 w-5" />
       </button>
       <AnimatePresence>
         {open && (
@@ -83,7 +83,7 @@ function MobileSidebar({ children }: { children: ReactNode }) {
               aria-label="Close menu"
               onClick={() => setOpen(false)}
             >
-              <X className="block h-5 w-5" />
+              <XMarkIcon className="block h-5 w-5" />
             </button>
             {children}
           </motion.nav>

@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import type { RefObject } from "react";
 import { hasFilters, NO_FILTERS, ticketTotal, UNASSIGNED, type Filters } from "../tickets";
 import { useWorkspace } from "../workspace";
@@ -33,7 +33,7 @@ export function FilterBar({ filters, count, searchRef, onChange, board }: Props)
   return (
     <div className="toolbar">
       <label className="search">
-        <Search size={16} aria-hidden />
+        <MagnifyingGlassIcon className="size-4" />
         <input
           ref={searchRef}
           type="search"

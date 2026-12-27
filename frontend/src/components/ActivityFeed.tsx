@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRightIcon } from "@heroicons/react/16/solid";
 import type { Activity, Priority, Status, TicketType } from "../api";
 import { age } from "../age";
 import { ticketKey } from "../tickets";
@@ -64,7 +64,7 @@ export function ActivityFeed({ entries, showTicket }: Props) {
             {entry.kind === "change" && (
               <p className="change">
                 <span>{valueText(entry, entry.old_value)}</span>
-                <ArrowRight size={14} aria-label="to" />
+                <ArrowRightIcon className="size-3.5" role="img" aria-hidden={false} aria-label="to" />
                 <span>{valueText(entry, entry.new_value)}</span>
               </p>
             )}

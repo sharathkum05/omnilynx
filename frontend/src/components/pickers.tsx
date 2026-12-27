@@ -1,5 +1,5 @@
 /** One picker per ticket field. Used in the list, the ticket window and the filters. */
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon } from "@heroicons/react/16/solid";
 import { PRIORITIES, STATUSES, TYPES, type Agent, type Ticket } from "../api";
 import { UNASSIGNED } from "../tickets";
 import { useWorkspace } from "../workspace";
@@ -53,7 +53,7 @@ export function StatusPicker({ ticket }: { ticket: Ticket }) {
       options={STATUS_OPTIONS}
       onChange={(status) => update(ticket, { status })}
     >
-      {STATUS_LABELS[ticket.status]} <ChevronDown size={14} aria-hidden />
+      {STATUS_LABELS[ticket.status]} <ChevronDownIcon className="size-3.5" />
     </Picker>
   );
 }

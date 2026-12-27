@@ -14,7 +14,7 @@ import {
   type CollisionDetection,
   type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon } from "@heroicons/react/16/solid";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -182,7 +182,7 @@ export function TicketBoard({ filters, counts, groupBy }: Props) {
                     setClosed(open ? [...closed, lane.id] : closed.filter((id) => id !== lane.id))
                   }
                 >
-                  <ChevronDown size={16} aria-hidden />
+                  <ChevronDownIcon className="size-4" />
                   {lane.title}
                   <span className="muted">{ticketTotal(total(lane.counts))}</span>
                 </button>

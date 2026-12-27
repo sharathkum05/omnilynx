@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { PlusIcon } from "@heroicons/react/16/solid";
 import { Toast } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, getTicket, listAgents, type Agent } from "./api";
@@ -102,7 +102,7 @@ export function App() {
                 <h1>{TITLES[view]}</h1>
               </div>
               <button className="primary end" onClick={() => setCreating(true)}>
-                <Plus size={17} aria-hidden /> Create
+                <PlusIcon className="size-4" /> Create
               </button>
               {me && (
                 <Picker

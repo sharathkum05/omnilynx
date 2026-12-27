@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon } from "@heroicons/react/16/solid";
 import { useRef, useState } from "react";
 import { age } from "../age";
 import { useTicketPage } from "../pages";
@@ -57,7 +57,7 @@ export function TicketList({ filters, total }: Props) {
           <tr>
             {COLUMNS.map(({ id, label }) => {
               const active = sort?.column === id;
-              const Arrow = sort?.descending ? ArrowDown : ArrowUp;
+              const Arrow = sort?.descending ? ArrowDownIcon : ArrowUpIcon;
               return (
                 <th
                   key={id}
@@ -69,7 +69,7 @@ export function TicketList({ filters, total }: Props) {
                   ) : (
                     <button onClick={() => clickHeading(id)}>
                       {label}
-                      {active && <Arrow size={14} aria-hidden />}
+                      {active && <Arrow className="size-3.5" />}
                     </button>
                   )}
                 </th>

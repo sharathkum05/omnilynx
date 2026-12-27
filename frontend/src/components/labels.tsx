@@ -1,13 +1,11 @@
+import { BoltIcon, InboxIcon, QuestionMarkCircleIcon } from "@heroicons/react/16/solid";
 import {
-  ChevronDown,
-  ChevronsUp,
-  CircleHelp,
-  Equal,
-  Inbox,
-  Minus,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+  Bars2Icon,
+  ChevronDoubleUpIcon,
+  ChevronDownIcon,
+  MinusIcon,
+} from "@heroicons/react/20/solid";
+import type { ComponentType, SVGProps } from "react";
 import type { Priority, Status, TicketType } from "../api";
 
 export const STATUS_LABELS: Record<Status, string> = {
@@ -28,16 +26,18 @@ export const TYPE_LABELS: Record<TicketType, string> = {
   request: "Request",
 };
 
-const PRIORITY_ICONS: Record<Priority, LucideIcon> = {
-  high: ChevronsUp,
-  medium: Equal,
-  low: ChevronDown,
+type Icon = ComponentType<SVGProps<SVGSVGElement>>;
+
+const PRIORITY_ICONS: Record<Priority, Icon> = {
+  high: ChevronDoubleUpIcon,
+  medium: Bars2Icon,
+  low: ChevronDownIcon,
 };
 
-const TYPE_ICONS: Record<TicketType, LucideIcon> = {
-  incident: Zap,
-  question: CircleHelp,
-  request: Inbox,
+const TYPE_ICONS: Record<TicketType, Icon> = {
+  incident: BoltIcon,
+  question: QuestionMarkCircleIcon,
+  request: InboxIcon,
 };
 
 export function StatusLozenge({ status }: { status: Status }) {
@@ -52,11 +52,11 @@ export function PriorityLabel({
   priority: Priority | null;
   iconOnly?: boolean;
 }) {
-  const Icon = priority ? PRIORITY_ICONS[priority] : Minus;
+  const Icon = priority ? PRIORITY_ICONS[priority] : MinusIcon;
   const label = priority ? PRIORITY_LABELS[priority] : "Not set";
   return (
     <span className="icon-label" title={iconOnly ? `Priority: ${label}` : undefined}>
-      <Icon className={`priority ${priority ?? "none"}`} size={17} aria-hidden />
+      <Icon className={`priority size-5 ${priority ?? "none"}`} />
       <span className={iconOnly ? "sr-only" : undefined}>
         {iconOnly && "Priority: "}
         {label}
@@ -70,7 +70,7 @@ export function TypeLabel({ type, iconOnly }: { type: TicketType; iconOnly?: boo
   return (
     <span className="icon-label" title={iconOnly ? TYPE_LABELS[type] : undefined}>
       <span className={`type-icon ${type}`} aria-hidden>
-        <Icon size={11} strokeWidth={2.75} />
+        <Icon className="size-3.5" />
       </span>
       <span className={iconOnly ? "sr-only" : undefined}>{TYPE_LABELS[type]}</span>
     </span>

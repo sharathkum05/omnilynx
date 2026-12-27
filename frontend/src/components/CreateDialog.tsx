@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { XMarkIcon } from "@heroicons/react/20/solid";
 import { Dialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { ApiError, createTicket, errorText, type NewTicket, type Ticket } from "../api";
@@ -64,7 +64,7 @@ export function CreateDialog({ onCreated, onCancel }: Props) {
               <header className="dialog-header">
                 <Dialog.Title>Create ticket</Dialog.Title>
                 <Dialog.Close className="quiet icon-button end" aria-label="Close" type="button">
-                  <X size={19} aria-hidden />
+                  <XMarkIcon className="size-5" />
                 </Dialog.Close>
               </header>
 
