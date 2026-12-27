@@ -38,11 +38,10 @@ You need Python 3.10+, Node 20.19+ or 22.12+, `make`, and Postgres. The included
 git clone https://github.com/sharathkum05/omnilynx-coding-assessment.git
 cd omnilynx-coding-assessment
 docker compose up -d --wait
-make install
 make run
 ```
 
-Open http://localhost:8000. The first start creates the tables and loads 20 sample tickets.
+Open http://localhost:8000. The first `make run` installs everything, builds the frontend, creates the tables and loads 20 sample tickets. After that, it installs or rebuilds only what has changed.
 
 - **Already have Postgres 14 or newer?** Skip the `docker compose` line. `make run` creates a database called `ticket_triage` on `localhost`, using your own username. For a different server or login, copy `.env.example` to `.env` and set `DATABASE_URL`.
 - **To start over,** stop the app and delete the database with `docker compose down -v`, or `dropdb ticket_triage` if you use your own Postgres.
