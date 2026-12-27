@@ -1,14 +1,18 @@
 import { createContext, useContext } from "react";
-import type { Agent, Ticket, TicketChanges } from "./api";
+import type { Agent } from "./api";
+import type { TicketStore } from "./store";
 
-interface Workspace {
+interface Workspace extends TicketStore {
   agents: Agent[];
   /** ID of the agent using the app. */
   me: string;
-  /** Goes up after every save, so activity feeds know when to reload. */
-  saves: number;
-  update: (ticket: Ticket, changes: TicketChanges) => Promise<boolean>;
+  /** Goes up when the agent asks to try loading again. */
+  reloads: number;
   open: (ticketId: string) => void;
+  /** Nothing could be loaded. Shown at the top of the page. */
+  onLoadError: (error: unknown) => void;
+  /** One action failed. Shown over the page, wherever it is scrolled to. */
+  notify: (message: string) => void;
 }
 
 export const WorkspaceContext = createContext<Workspace | null>(null);

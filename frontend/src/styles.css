@@ -571,6 +571,7 @@ button.filter.active {
 
 .board-column {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 7px;
   min-height: 76px;
@@ -579,8 +580,24 @@ button.filter.active {
   border-radius: 6px;
 }
 
+.board-column > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+
 .lane:only-of-type .board-column {
   border-radius: 0 0 6px 6px;
+}
+
+.show-more {
+  justify-content: center;
+  width: 100%;
+  color: var(--muted);
+}
+
+.show-more[aria-disabled="true"] {
+  cursor: default;
 }
 
 .board-column.drop-target {
@@ -599,6 +616,7 @@ button.filter.active {
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
   padding: 11px 12px 10px;
   background: var(--paper);
@@ -626,6 +644,10 @@ button.filter.active {
   gap: 7px;
 }
 
+.card-footer > :not(.card-age) {
+  flex-shrink: 0;
+}
+
 .card-age {
   margin-right: auto;
   overflow: hidden;
@@ -638,7 +660,77 @@ button.filter.active {
 /* List */
 
 .table-wrap {
-  padding: 0 28px 28px;
+  padding: 0 28px;
+}
+
+.table-wrap > .muted {
+  margin-top: 14px;
+}
+
+/* Stays at the bottom of the window, so it is in reach from any row. */
+.pagination {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  white-space: nowrap;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  /* Browsers can draw the bar a few pixels high until the first scroll. */
+  box-shadow: 0 10px 0 var(--paper);
+}
+
+.pagination ol {
+  display: flex;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.pagination li {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+}
+
+.pagination button,
+.pagination input {
+  padding: 5px 9px;
+}
+
+.pagination li button {
+  justify-content: center;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination [aria-current="page"],
+.pagination [aria-current="page"]:hover:not(:disabled) {
+  font-weight: 650;
+  color: var(--accent-dark);
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
+
+.pagination [aria-disabled="true"],
+.pagination [aria-disabled="true"]:hover:not(:disabled) {
+  color: var(--muted);
+  cursor: default;
+  background: none;
+  border-color: var(--line);
+}
+
+.pagination input {
+  width: 64px;
+  margin-left: 6px;
+}
+
+.pagination .page-now {
+  display: none;
 }
 
 table {
@@ -656,8 +748,10 @@ th {
   background: var(--wash);
 }
 
+th > span,
 th button,
 th button:hover:not(:disabled) {
+  display: inline-flex;
   gap: 4px;
   width: 100%;
   padding: 9px 8px;
@@ -694,7 +788,7 @@ tbody tr:hover {
 }
 
 .col-key {
-  width: 74px;
+  width: 88px;
 }
 
 .col-status {
@@ -761,7 +855,8 @@ td button:focus-visible {
 @container (max-width: 760px) {
   .col-type,
   .col-assignee,
-  .col-received {
+  .col-received,
+  .pagination form {
     display: none;
   }
 }
@@ -784,8 +879,19 @@ td button:focus-visible {
   }
 
   .col-key,
-  .col-priority {
+  .col-priority,
+  .pagination ol,
+  .pagination [role="status"] {
     display: none;
+  }
+
+  .pagination .page-now {
+    display: block;
+    margin: 0 auto;
+  }
+
+  .pagination .end {
+    margin-left: 0;
   }
 }
 
@@ -852,7 +958,7 @@ td button:focus-visible {
 
 .bars button {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) 28px;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(28px, max-content);
   gap: 12px;
   width: 100%;
   padding: 6px 8px;

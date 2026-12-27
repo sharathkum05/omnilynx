@@ -1,4 +1,4 @@
-import { User } from "lucide-react";
+import { UserIcon } from "@heroicons/react/16/solid";
 import { useWorkspace } from "../../workspace";
 
 // Dark enough for white initials.
@@ -12,7 +12,7 @@ export function Avatar({ agentId, size = 24 }: { agentId: string | null; size?: 
   if (index < 0) {
     return (
       <span className="avatar nobody" style={style} aria-hidden>
-        <User size={size * 0.62} />
+        <UserIcon width={size * 0.62} />
       </span>
     );
   }

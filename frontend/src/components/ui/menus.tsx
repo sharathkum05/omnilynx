@@ -1,5 +1,5 @@
 /** Dropdowns built on Radix UI, which handles focus, arrow keys and type-ahead. */
-import { Check, ChevronDown } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "@heroicons/react/16/solid";
 import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 
@@ -51,7 +51,7 @@ export function Picker<T extends string>({
               >
                 {option.label}
                 <DropdownMenu.ItemIndicator className="menu-check">
-                  <Check size={16} aria-hidden />
+                  <CheckIcon className="size-4" />
                 </DropdownMenu.ItemIndicator>
               </DropdownMenu.RadioItem>
             ))}
@@ -81,7 +81,7 @@ export function FilterMenu<T extends string>({
       <DropdownMenu.Trigger className={values.length ? "filter active" : "filter"}>
         {name}
         {values.length > 0 && <span className="badge">{values.length}</span>}
-        <ChevronDown size={16} aria-hidden />
+        <ChevronDownIcon className="size-4" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="menu" align="start" sideOffset={4} collisionPadding={8}>
@@ -102,7 +102,7 @@ export function FilterMenu<T extends string>({
             >
               <span className="box">
                 <DropdownMenu.ItemIndicator>
-                  <Check size={13} strokeWidth={3} aria-hidden />
+                  <CheckIcon className="size-3.5" />
                 </DropdownMenu.ItemIndicator>
               </span>
               {option.label}

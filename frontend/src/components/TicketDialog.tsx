@@ -1,4 +1,5 @@
-import { Link2, Sparkles, X } from "lucide-react";
+import { LinkIcon, SparklesIcon, XMarkIcon as SmallXMarkIcon } from "@heroicons/react/16/solid";
+import { XMarkIcon } from "@heroicons/react/20/solid";
 import { Dialog, Tabs } from "radix-ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -44,7 +45,8 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              document.getElementById(`ticket-${ticket.id}`)?.focus();
+              // A new ticket can be far down the list. Don't lose the agent's place.
+              document.getElementById(`ticket-${ticket.id}`)?.focus({ preventScroll: true });
             }}
             // An error message or the scrollbar isn't a click away from the ticket.
             onPointerDownOutside={(event) => {
@@ -66,10 +68,10 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
               <TypePicker ticket={ticket} iconOnly />
               <Dialog.Title className="key">{ticketKey(ticket.id)}</Dialog.Title>
               <button className="quiet end" onClick={copyLink}>
-                <Link2 size={17} aria-hidden /> {copied ? "Link copied" : "Copy link"}
+                <LinkIcon className="size-4" /> {copied ? "Link copied" : "Copy link"}
               </button>
               <Dialog.Close className="quiet icon-button" aria-label="Close">
-                <X size={19} aria-hidden />
+                <XMarkIcon className="size-5" />
               </Dialog.Close>
             </header>
 
@@ -191,7 +193,7 @@ function TagEditor({ ticket }: { ticket: Ticket }) {
             aria-label={`Remove tag ${tag}`}
             onClick={() => update(ticket, { tags: ticket.tags.filter((other) => other !== tag) })}
           >
-            <X size={13} aria-hidden />
+            <SmallXMarkIcon className="size-3.5" />
           </button>
         </span>
       ))}
@@ -236,7 +238,7 @@ function Triage({ ticket }: { ticket: Ticket }) {
     return (
       <>
         <button disabled={busy} onClick={suggest}>
-          <Sparkles size={16} aria-hidden />
+          <SparklesIcon className="size-4" />
           {busy ? "Suggesting…" : "Suggest priority and tags"}
         </button>
         {error && (

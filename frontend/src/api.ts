@@ -27,9 +27,22 @@ export interface Ticket {
   tags: string[];
 }
 
+export interface TicketPage {
+  tickets: Ticket[];
+  /** Asks for the page after this one. Null on the last page. */
+  next_cursor: string | null;
+}
+
+/** How many tickets share this status, priority, type and assignee. */
+export interface TicketCount
+  extends Pick<Ticket, "status" | "priority" | "type" | "assignee"> {
+  count: number;
+}
+
 export interface Activity {
   id: number;
   ticket_id: string;
+  subject: string;
   kind: "created" | "comment" | "change";
   actor: string | null;
   created_at: string;
@@ -71,13 +84,18 @@ interface RequestOptions {
   body?: unknown;
   /** The agent making the change, for the ticket's history. */
   agent?: string;
+  signal?: AbortSignal;
 }
 
-async function request<T>(path: string, { method, body, agent }: RequestOptions = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  { method, body, agent, signal }: RequestOptions = {},
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
+      signal,
       headers: {
         ...(body !== undefined && { "Content-Type": "application/json" }),
         ...(agent && { "X-Agent": agent }),
@@ -99,7 +117,13 @@ async function request<T>(path: string, { method, body, agent }: RequestOptions 
   return data;
 }
 
-export const listTickets = () => request<Ticket[]>("/tickets");
+export const listTickets = (params: string, signal: AbortSignal) =>
+  request<TicketPage>(`/tickets?${params}`, { signal });
+
+export const ticketCounts = (params: string, signal: AbortSignal) =>
+  request<TicketCount[]>(`/tickets/counts?${params}`, { signal });
+
+export const getTicket = (id: string) => request<Ticket>(`/tickets/${encodeURIComponent(id)}`);
 
 export const listAgents = () => request<Agent[]>("/agents");
 

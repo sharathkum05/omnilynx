@@ -76,7 +76,7 @@ def test_uses_llm_answer_and_saves_nothing(client, make_ticket, llm):
         "tags": ["refund", "billing", "card"],
         "source": "llm",
     }
-    assert client.get("/api/tickets").json() == [ticket]
+    assert client.get(f"/api/tickets/{ticket['id']}").json() == ticket
 
 
 def test_falls_back_without_an_api_key(client, make_ticket):

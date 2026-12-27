@@ -1,25 +1,16 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { useState } from "react";
-import { STATUSES, type Ticket } from "../api";
+import { ArrowDownIcon, ArrowUpIcon } from "@heroicons/react/16/solid";
+import { useRef, useState } from "react";
 import { age } from "../age";
-import { priorityRank, ticketKey } from "../tickets";
+import { useTicketPage } from "../pages";
+import { filterParams, ticketKey, type Filters, type Sort, type SortColumn } from "../tickets";
 import { useWorkspace } from "../workspace";
 import { Tags } from "./labels";
+import { pageCount, Pagination } from "./Pagination";
 import { AssigneePicker, PriorityPicker, StatusPicker, TypePicker } from "./pickers";
-import { useAgentName } from "./ui/Avatar";
 
-type Column =
-  | "type"
-  | "key"
-  | "subject"
-  | "status"
-  | "priority"
-  | "assignee"
-  | "customer"
-  | "tags"
-  | "received";
+const PAGE_SIZE = 50;
 
-const COLUMNS: { id: Column; label: string }[] = [
+const COLUMNS: { id: SortColumn | "tags"; label: string }[] = [
   { id: "type", label: "Type" },
   { id: "key", label: "Key" },
   { id: "subject", label: "Subject" },
@@ -31,73 +22,63 @@ const COLUMNS: { id: Column; label: string }[] = [
   { id: "received", label: "Received" },
 ];
 
-/** Tickets arrive in inbox order. Clicking a heading sorts up, then down, then resets. */
-export function TicketList({ tickets }: { tickets: Ticket[] }) {
+interface Props {
+  filters: Filters;
+  /** How many tickets match, on every page. */
+  total: number;
+}
+
+/** Starts in inbox order. Clicking a heading sorts up, then down, then resets. */
+export function TicketList({ filters, total }: Props) {
   const { open } = useWorkspace();
-  const name = useAgentName();
-  const [sort, setSort] = useState<{ column: Column; descending: boolean } | null>(null);
+  const [sort, setSort] = useState<Sort | null>(null);
+  const top = useRef<HTMLDivElement>(null);
 
-  function sortValue(ticket: Ticket, column: Column): string | number {
-    switch (column) {
-      case "type":
-        return ticket.type;
-      case "key":
-        return Number(ticket.id.slice(2));
-      case "subject":
-        return ticket.subject.toLowerCase();
-      case "status":
-        return STATUSES.indexOf(ticket.status);
-      case "priority":
-        return priorityRank(ticket.priority);
-      case "assignee":
-        return ticket.assignee ? name(ticket.assignee) : "\uffff"; // unassigned last
-      case "customer":
-        return ticket.customer_email;
-      case "tags":
-        return ticket.tags.join() || "\uffff";
-      case "received":
-        return ticket.created_at;
-    }
+  // A page number only makes sense for the filters and order it was chosen in.
+  const view = `${filterParams(filters)} ${sort?.column} ${sort?.descending}`;
+  const [chosen, setChosen] = useState({ view, page: 1 });
+  const page = chosen.view === view ? Math.min(chosen.page, pageCount(total, PAGE_SIZE)) : 1;
+  const { rows, loading } = useTicketPage(filters, sort, page, PAGE_SIZE);
+
+  function changePage(next: number) {
+    setChosen({ view, page: next });
+    top.current?.closest(".page")?.scrollTo(0, 0);
   }
 
-  const rows = [...tickets];
-  if (sort) {
-    rows.sort((a, b) => {
-      const [x, y] = [sortValue(a, sort.column), sortValue(b, sort.column)];
-      return (x < y ? -1 : x > y ? 1 : 0) * (sort.descending ? -1 : 1);
-    });
-  }
-
-  function clickHeading(column: Column) {
+  function clickHeading(column: SortColumn) {
     if (sort?.column !== column) setSort({ column, descending: false });
     else setSort(sort.descending ? null : { column, descending: true });
   }
 
   return (
-    <div className="table-wrap">
-      <table>
+    <div ref={top} className="table-wrap">
+      <table aria-busy={loading}>
         <thead>
           <tr>
             {COLUMNS.map(({ id, label }) => {
               const active = sort?.column === id;
-              const Arrow = sort?.descending ? ArrowDown : ArrowUp;
+              const Arrow = sort?.descending ? ArrowDownIcon : ArrowUpIcon;
               return (
                 <th
                   key={id}
                   className={`col-${id}`}
                   aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}
                 >
-                  <button onClick={() => clickHeading(id)}>
-                    {label}
-                    {active && <Arrow size={14} aria-hidden />}
-                  </button>
+                  {id === "tags" ? (
+                    <span>{label}</span>
+                  ) : (
+                    <button onClick={() => clickHeading(id)}>
+                      {label}
+                      {active && <Arrow className="size-3.5" />}
+                    </button>
+                  )}
                 </th>
               );
             })}
           </tr>
         </thead>
         <tbody>
-          {rows.map((ticket) => (
+          {rows?.map((ticket) => (
             <tr key={ticket.id}>
               <td className="col-type">
                 <TypePicker ticket={ticket} iconOnly />
@@ -134,6 +115,8 @@ export function TicketList({ tickets }: { tickets: Ticket[] }) {
           ))}
         </tbody>
       </table>
+      {rows === null && loading && <p className="muted">Loading tickets…</p>}
+      <Pagination page={page} size={PAGE_SIZE} total={total} onPage={changePage} />
     </div>
   );
 }

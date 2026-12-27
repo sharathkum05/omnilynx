@@ -1,6 +1,6 @@
-import { Search } from "lucide-react";
+import { MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import type { RefObject } from "react";
-import { hasFilters, NO_FILTERS, UNASSIGNED, type Filters } from "../tickets";
+import { hasFilters, NO_FILTERS, ticketTotal, UNASSIGNED, type Filters } from "../tickets";
 import { useWorkspace } from "../workspace";
 import { PRIORITY_OPTIONS, STATUS_OPTIONS, TYPE_OPTIONS } from "./pickers";
 import type { GroupBy } from "./TicketBoard";
@@ -16,7 +16,8 @@ const GROUPS: { value: GroupBy; text: string; label: string }[] = [
 
 interface Props {
   filters: Filters;
-  count: number;
+  /** Every matching ticket, or null while loading. */
+  count: number | null;
   searchRef: RefObject<HTMLInputElement | null>;
   onChange: (filters: Filters) => void;
   /** Only the board can be grouped. It also has a column per status, so no status filter. */
@@ -32,7 +33,7 @@ export function FilterBar({ filters, count, searchRef, onChange, board }: Props)
   return (
     <div className="toolbar">
       <label className="search">
-        <Search size={16} aria-hidden />
+        <MagnifyingGlassIcon className="size-4" />
         <input
           ref={searchRef}
           type="search"
@@ -93,7 +94,7 @@ export function FilterBar({ filters, count, searchRef, onChange, board }: Props)
       )}
 
       <span className="count" role="status">
-        {count} {count === 1 ? "ticket" : "tickets"}
+        {count !== null && ticketTotal(count)}
       </span>
       {board && groupBy && (
         <Picker

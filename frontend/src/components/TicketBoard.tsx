@@ -14,15 +14,36 @@ import {
   type CollisionDetection,
   type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon } from "@heroicons/react/16/solid";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { PRIORITIES, STATUSES, TYPES, type Status, type Ticket, type TicketChanges } from "../api";
+import {
+  PRIORITIES,
+  STATUSES,
+  TYPES,
+  type Status,
+  type Ticket,
+  type TicketChanges,
+  type TicketCount,
+} from "../api";
 import { age } from "../age";
-import { ticketKey, UNASSIGNED } from "../tickets";
+import { useTicketPages } from "../pages";
+import {
+  NO_PRIORITY,
+  ticketKey,
+  ticketTotal,
+  total,
+  UNASSIGNED,
+  type Filters,
+} from "../tickets";
 import { useWorkspace } from "../workspace";
 import { PriorityLabel, STATUS_LABELS, Tags, TypeLabel } from "./labels";
+import { ShowMore } from "./ShowMore";
 import { Avatar, useAgentName } from "./ui/Avatar";
+
+const PAGE_SIZE = 20;
+/** Smaller when grouped, so the next swimlane stays within reach. */
+const LANE_PAGE_SIZE = 5;
 
 export type GroupBy = "none" | "assignee" | "priority" | "type";
 
@@ -31,7 +52,9 @@ interface Lane {
   title: ReactNode;
   /** What a ticket gets when it is dropped in this lane. */
   changes: TicketChanges;
-  tickets: Ticket[];
+  /** Null when the filters leave this lane empty. */
+  filters: Filters | null;
+  counts: TicketCount[];
 }
 
 interface DropData {
@@ -77,14 +100,15 @@ const jumpToColumn: KeyboardCoordinateGetter = (event, { context }) => {
 };
 
 interface Props {
-  tickets: Ticket[];
+  filters: Filters;
+  counts: TicketCount[];
   groupBy: GroupBy;
 }
 
 /** A column per status, optionally split into swimlanes. Dropping a card updates the ticket. */
-export function TicketBoard({ tickets, groupBy }: Props) {
-  const { update } = useWorkspace();
-  const lanes = useLanes(tickets, groupBy);
+export function TicketBoard({ filters, counts, groupBy }: Props) {
+  const { tickets, update } = useWorkspace();
+  const lanes = useLanes(filters, counts, groupBy);
   const [dragged, setDragged] = useState<Ticket | null>(null);
   const [closed, setClosed] = useState<string[]>([]);
 
@@ -131,9 +155,7 @@ export function TicketBoard({ tickets, groupBy }: Props) {
             "Press Enter to open the ticket. Press Space to pick it up, arrow keys to choose a column, Space to drop, Escape to cancel.",
         },
       }}
-      onDragStart={({ active }) =>
-        setDragged(tickets.find((ticket) => ticket.id === active.id) ?? null)
-      }
+      onDragStart={({ active }) => setDragged(tickets.get(String(active.id)) ?? null)}
       onDragEnd={({ over }) => drop(over?.data.current as DropData | undefined)}
       onDragCancel={() => setDragged(null)}
     >
@@ -142,7 +164,9 @@ export function TicketBoard({ tickets, groupBy }: Props) {
           {STATUSES.map((status) => (
             <h2 key={status}>
               {STATUS_LABELS[status]}
-              <span className="badge">{tickets.filter((t) => t.status === status).length}</span>
+              <span className="badge">
+                {total(counts, (row) => row.status === status).toLocaleString()}
+              </span>
             </h2>
           ))}
         </div>
@@ -158,17 +182,20 @@ export function TicketBoard({ tickets, groupBy }: Props) {
                     setClosed(open ? [...closed, lane.id] : closed.filter((id) => id !== lane.id))
                   }
                 >
-                  <ChevronDown size={16} aria-hidden />
+                  <ChevronDownIcon className="size-4" />
                   {lane.title}
-                  <span className="muted">
-                    {lane.tickets.length} {lane.tickets.length === 1 ? "ticket" : "tickets"}
-                  </span>
+                  <span className="muted">{ticketTotal(total(lane.counts))}</span>
                 </button>
               )}
               {open && (
                 <div className="board-row">
                   {STATUSES.map((status) => (
-                    <Column key={status} lane={lane} status={status} />
+                    <Column
+                      key={status}
+                      lane={lane}
+                      status={status}
+                      size={groupBy === "none" ? PAGE_SIZE : LANE_PAGE_SIZE}
+                    />
                   ))}
                 </div>
               )}
@@ -185,61 +212,69 @@ export function TicketBoard({ tickets, groupBy }: Props) {
   );
 }
 
-function useLanes(tickets: Ticket[], groupBy: GroupBy): Lane[] {
+function useLanes(filters: Filters, counts: TicketCount[], groupBy: GroupBy): Lane[] {
   const { agents } = useWorkspace();
   const name = useAgentName();
+  const inLane = (row: TicketCount, changes: TicketChanges) =>
+    Object.entries(changes).every(([field, value]) => row[field as keyof TicketCount] === value);
+  const lane = (id: string, title: ReactNode, changes: TicketChanges): Lane => ({
+    id,
+    title,
+    changes,
+    filters: groupBy === "none" ? filters : narrow(filters, groupBy, id),
+    counts: counts.filter((row) => inLane(row, changes)),
+  });
+
   switch (groupBy) {
     case "none":
-      return [{ id: "all", title: null, changes: {}, tickets }];
+      return [lane("all", null, {})];
     case "assignee":
-      return [...agents.map((agent) => agent.id), null].map((assignee) => ({
-        id: assignee ?? UNASSIGNED,
-        title: (
+      return [...agents.map((agent) => agent.id), null].map((assignee) =>
+        lane(
+          assignee ?? UNASSIGNED,
           <span className="icon-label">
             <Avatar agentId={assignee} /> {name(assignee)}
-          </span>
+          </span>,
+          { assignee },
         ),
-        changes: { assignee },
-        tickets: tickets.filter((ticket) => ticket.assignee === assignee),
-      }));
+      );
     case "priority": {
-      const lanes: Lane[] = PRIORITIES.map((priority) => ({
-        id: priority,
-        title: <PriorityLabel priority={priority} />,
-        changes: { priority },
-        tickets: tickets.filter((ticket) => ticket.priority === priority),
-      }));
-      const unset = tickets.filter((ticket) => ticket.priority === null);
-      if (unset.length) {
-        const title = <PriorityLabel priority={null} />;
-        lanes.push({ id: "unset", title, changes: {}, tickets: unset });
-      }
-      return lanes;
+      const lanes = PRIORITIES.map((priority) =>
+        lane(priority, <PriorityLabel priority={priority} />, { priority }),
+      );
+      const unset = lane(NO_PRIORITY, <PriorityLabel priority={null} />, { priority: null });
+      // A priority can't be removed, so tickets can't be dropped in as "none".
+      return total(unset.counts) ? [...lanes, { ...unset, changes: {} }] : lanes;
     }
     case "type":
-      return TYPES.map((type) => ({
-        id: type,
-        title: <TypeLabel type={type} />,
-        changes: { type },
-        tickets: tickets.filter((ticket) => ticket.type === type),
-      }));
+      return TYPES.map((type) => lane(type, <TypeLabel type={type} />, { type }));
   }
 }
 
-function Column({ lane, status }: { lane: Lane; status: Status }) {
+/** Keep one value of a filter. Null when the agent has filtered that value out. */
+function narrow(
+  filters: Filters,
+  field: "assignee" | "priority" | "type",
+  value: string,
+): Filters | null {
+  const chosen: string[] = filters[field];
+  return chosen.length && !chosen.includes(value) ? null : { ...filters, [field]: [value] };
+}
+
+function Column({ lane, status, size }: { lane: Lane; status: Status; size: number }) {
   const data: DropData = { status, changes: lane.changes };
   const { setNodeRef, isOver } = useDroppable({ id: `${lane.id}/${status}`, data });
-  const cards = lane.tickets.filter((ticket) => ticket.status === status);
+  const pages = useTicketPages(lane.filters && { ...lane.filters, status: [status] }, size);
   return (
-    <ul
-      ref={setNodeRef}
-      className={isOver ? "board-column drop-target" : "board-column"}
-      aria-label={STATUS_LABELS[status]}
-    >
-      {cards.map((ticket) => (
-        <Card key={ticket.id} ticket={ticket} />
-      ))}
-    </ul>
+    <div ref={setNodeRef} className={isOver ? "board-column drop-target" : "board-column"}>
+      <ul aria-label={STATUS_LABELS[status]} aria-busy={pages.loading}>
+        {pages.rows?.map((ticket) => (
+          <Card key={ticket.id} ticket={ticket} />
+        ))}
+      </ul>
+      {pages.rows === null && pages.loading && <p className="muted">Loading…</p>}
+      <ShowMore pages={pages} />
+    </div>
   );
 }
 

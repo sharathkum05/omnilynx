@@ -17,11 +17,13 @@ from .schemas import (
     Agent,
     AgentId,
     CommentCreate,
-    Priority,
-    Status,
     Suggestion,
     Ticket,
+    TicketCount,
     TicketCreate,
+    TicketFilters,
+    TicketPage,
+    TicketQuery,
     TicketUpdate,
 )
 from .seed import seed_if_empty
@@ -83,11 +85,28 @@ def _found(ticket: dict | None) -> dict:
     return ticket
 
 
-@app.get("/api/tickets", response_model=list[Ticket])
-def list_tickets(
-    status: Status | None = None, priority: Priority | None = None, q: str | None = None
-):
-    return db.list_tickets(status=status, priority=priority, q=q)
+@app.get("/api/tickets", response_model=TicketPage)
+def list_tickets(query: Annotated[TicketQuery, Query()]):
+    if query.cursor and query.page > 1:
+        raise HTTPException(422, "Use a page number or a cursor, not both.")
+    try:
+        tickets, next_cursor = db.list_tickets(
+            query, query.sort, query.descending, query.limit, query.cursor, query.page
+        )
+    except db.InvalidCursor:
+        raise HTTPException(422, "This page link isn't valid. Load the list again.") from None
+    return {"tickets": tickets, "next_cursor": next_cursor}
+
+
+@app.get("/api/tickets/counts", response_model=list[TicketCount])
+def count_tickets(filters: Annotated[TicketFilters, Query()]):
+    """One row per combination, so the caller can total them any way it needs."""
+    return db.count_tickets(filters)
+
+
+@app.get("/api/tickets/{ticket_id}", response_model=Ticket)
+def get_ticket(ticket_id: str):
+    return _found(db.get_ticket(ticket_id))
 
 
 @app.post("/api/tickets", response_model=Ticket, status_code=201)

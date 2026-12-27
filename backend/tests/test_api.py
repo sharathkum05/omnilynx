@@ -7,7 +7,7 @@ from app.seed import SEED_TICKETS, seed_if_empty
 def subjects(client, **params):
     response = client.get("/api/tickets", params=params)
     assert response.status_code == 200, response.text
-    return [ticket["subject"] for ticket in response.json()]
+    return [ticket["subject"] for ticket in response.json()["tickets"]]
 
 
 def test_create_assigns_priority_and_defaults(client):
@@ -63,7 +63,8 @@ def test_update_changes_only_the_fields_sent(client, make_ticket):
     response = client.patch(f"/api/tickets/{ticket['id']}", json={"status": "in_progress"})
 
     assert response.json() == {**ticket, "status": "in_progress"}
-    assert client.get("/api/tickets").json() == [response.json()]
+    assert client.get("/api/tickets").json()["tickets"] == [response.json()]
+    assert client.get(f"/api/tickets/{ticket['id']}").json() == response.json()
 
 
 @pytest.mark.parametrize(
@@ -81,7 +82,7 @@ def test_create_rejects_bad_input(client, changes, field):
 
     assert response.status_code == 422
     assert list(response.json()["error"]["fields"]) == [field]
-    assert client.get("/api/tickets").json() == []
+    assert client.get("/api/tickets").json() == {"tickets": [], "next_cursor": None}
 
 
 @pytest.mark.parametrize(
@@ -103,7 +104,7 @@ def test_update_rejects_bad_input(client, make_ticket, changes, field):
 
     assert response.status_code == 422
     assert list(response.json()["error"]["fields"]) == [field]
-    assert client.get("/api/tickets").json() == [ticket]
+    assert client.get("/api/tickets").json()["tickets"] == [ticket]
 
 
 def test_errors_without_a_field_have_a_message(client, make_ticket):
@@ -122,6 +123,7 @@ def test_invalid_filter_is_an_error_not_an_empty_list(client):
 @pytest.mark.parametrize("ticket_id", ["t_999", "t_0001", "nonsense"])
 def test_unknown_ticket_is_404(client, make_ticket, ticket_id):
     make_ticket()
+    assert client.get(f"/api/tickets/{ticket_id}").status_code == 404
     response = client.patch(f"/api/tickets/{ticket_id}", json={"status": "open"})
     assert response.status_code == 404
     assert response.json()["error"]["message"] == "Ticket not found"
@@ -130,4 +132,4 @@ def test_unknown_ticket_is_404(client, make_ticket, ticket_id):
 def test_seed_runs_once(client):
     seed_if_empty()
     seed_if_empty()
-    assert len(db.list_tickets()) == len(SEED_TICKETS) == 20
+    assert len(db.list_tickets()[0]) == len(SEED_TICKETS) == 20
