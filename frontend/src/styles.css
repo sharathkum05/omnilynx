@@ -1025,6 +1025,165 @@ td button:focus-visible {
   text-align: right;
 }
 
+/* AI settings */
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  text-underline-offset: 3px;
+}
+
+.back:hover {
+  color: var(--ink);
+}
+
+.ai {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 1200px;
+  padding: 20px 24px 28px;
+  margin: 0 auto;
+}
+
+.ai-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ai-column {
+  display: grid;
+  gap: 16px;
+}
+
+.ai h3 {
+  margin: 18px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ai :is(input, textarea) {
+  display: block;
+  width: 100%;
+}
+
+.ai [aria-invalid="true"] {
+  border-color: var(--urgent);
+}
+
+.ai .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+#prompt {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+
+.fixed-prompt {
+  color: var(--muted);
+  white-space: pre-line;
+}
+
+.ai-test label {
+  display: block;
+  margin: 12px 0 4px;
+  font-weight: 600;
+}
+
+.answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.answers dt {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.answers dd {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 20px;
+  margin-bottom: 12px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.rules {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.rules li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.decisions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 90px minmax(0, 1.4fr) 90px;
+  gap: 16px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.decisions li:first-child {
+  border-top: 0;
+}
+
+.decisions a {
+  color: inherit;
+  text-decoration-color: var(--control);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.decisions time {
+  text-align: right;
+}
+
+@container (max-width: 860px) {
+  .ai-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 520px) {
+  .ai {
+    padding: 16px 16px 24px;
+  }
+
+  .decisions li {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 4px 12px;
+  }
+}
+
 /* Activity */
 
 .feed {

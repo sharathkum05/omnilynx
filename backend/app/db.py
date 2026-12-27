@@ -17,7 +17,7 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
-from .schemas import TicketFilters
+from .schemas import Suggestion, TicketFilters
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 DEFAULT_URL = "postgresql://localhost/ticket_triage"
@@ -52,6 +52,23 @@ CREATE TABLE IF NOT EXISTS activity (
     new_value  TEXT
 );
 CREATE INDEX IF NOT EXISTS activity_by_ticket ON activity (ticket_id);
+
+-- How each new ticket got its priority: from the LLM, or from the rules and why.
+CREATE TABLE IF NOT EXISTS decisions (
+    ticket_id       BIGINT PRIMARY KEY REFERENCES tickets (id),
+    created_at      TEXT NOT NULL,
+    source          TEXT NOT NULL CHECK (source IN ('llm', 'rules')),
+    priority        TEXT NOT NULL,
+    tags            TEXT NOT NULL,
+    fallback_reason TEXT,
+    duration_ms     INTEGER
+);
+
+-- Settings changed in the app. Today that is only the LLM's prompt.
+CREATE TABLE IF NOT EXISTS settings (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 STARTUP_LOCK_ID = 7_314_021
@@ -338,7 +355,9 @@ def create_ticket(
     created_at: str | None = None,
     type: str = "request",
     assignee: str | None = None,
+    decision: Suggestion | None = None,
 ) -> dict:
+    """Save a ticket and, if `decision` is given, how it got its priority and tags."""
     created_at = created_at or _now()
     with connect() as conn:
         row = conn.execute(
@@ -362,6 +381,20 @@ def create_ticket(
             ),
         ).fetchone()
         _log(conn, row["id"], "created", None, created_at)
+        if decision:
+            conn.execute(
+                "INSERT INTO decisions (ticket_id, created_at, source, priority, tags, "
+                "fallback_reason, duration_ms) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (
+                    row["id"],
+                    created_at,
+                    decision.source,
+                    decision.priority,
+                    json.dumps(decision.tags),
+                    decision.fallback_reason,
+                    decision.duration_ms,
+                ),
+            )
         return _to_ticket(row)
 
 
@@ -457,6 +490,41 @@ def list_activity(ticket_id: str | None = None, limit: int = 200) -> list[dict]:
             (*params, limit),
         )
         return [_to_activity(row) for row in rows]
+
+
+def list_decisions(limit: int) -> list[dict]:
+    """How the newest tickets got their priority, newest first."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT decisions.*, tickets.subject "
+            "FROM decisions JOIN tickets ON tickets.id = decisions.ticket_id "
+            "ORDER BY decisions.ticket_id DESC LIMIT %s",
+            (limit,),
+        )
+        return [
+            {**row, "ticket_id": format_id(row["ticket_id"]), "tags": json.loads(row["tags"])}
+            for row in rows
+        ]
+
+
+def get_prompt() -> str | None:
+    """The saved prompt, or None if nobody has changed it."""
+    with connect() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE name = 'prompt'").fetchone()
+    return row["value"] if row else None
+
+
+def set_prompt(prompt: str | None) -> None:
+    """Save the prompt. None goes back to the default."""
+    with connect() as conn:
+        if prompt is None:
+            conn.execute("DELETE FROM settings WHERE name = 'prompt'")
+        else:
+            conn.execute(
+                "INSERT INTO settings (name, value) VALUES ('prompt', %s) "
+                "ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                (prompt,),
+            )
 
 
 if __name__ == "__main__":

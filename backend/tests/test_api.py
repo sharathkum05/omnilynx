@@ -27,7 +27,7 @@ def test_create_assigns_priority_and_defaults(client):
         "priority": "high",
         "type": "incident",
         "assignee": None,
-        "tags": [],
+        "tags": ["outage"],
     }
 
 

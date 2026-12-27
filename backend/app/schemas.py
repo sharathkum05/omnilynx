@@ -158,3 +158,59 @@ class Suggestion(BaseModel):
     priority: Priority
     tags: list[str]
     source: Literal["llm", "rules"]
+    # Why the LLM wasn't used, when it wasn't.
+    fallback_reason: str | None = None
+    # How long the LLM call took, if there was one.
+    duration_ms: int | None = None
+
+
+class Decision(Suggestion):
+    """How a new ticket got its priority and tags."""
+
+    ticket_id: str
+    subject: str
+    created_at: str
+
+
+class RuleSummary(BaseModel):
+    priority: Priority
+    when: str
+    examples: list[str]
+
+
+Prompt = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=4000), AfterValidator(_required)
+]
+
+
+class PromptUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    prompt: Prompt
+
+
+class AISettings(BaseModel):
+    prompt: str
+    default_prompt: str
+    fixed_prompt: str
+    model: str
+    timeout_seconds: float
+    # Whether there is a key. The key itself never leaves the server.
+    has_key: bool
+    rules: list[RuleSummary]
+
+
+class AITest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subject: Subject
+    body: Body
+    prompt: Prompt
+
+
+class AITestResult(BaseModel):
+    # Null when the LLM couldn't answer; `fallback_reason` says why.
+    llm: Suggestion | None
+    fallback_reason: str | None
+    duration_ms: int | None
+    rules: Suggestion

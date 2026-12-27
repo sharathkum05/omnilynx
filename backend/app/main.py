@@ -5,18 +5,23 @@ from typing import Annotated
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import db
+from . import db, suggest
 from .agents import AGENTS
-from .priority import assign_priority, assign_type
+from .priority import RULE_SUMMARY, assign_type
 from .schemas import (
     Activity,
     Agent,
     AgentId,
+    AISettings,
+    AITest,
+    AITestResult,
     CommentCreate,
+    Decision,
+    PromptUpdate,
     Suggestion,
     Ticket,
     TicketCount,
@@ -27,7 +32,6 @@ from .schemas import (
     TicketUpdate,
 )
 from .seed import seed_if_empty
-from .suggest import suggest
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = ROOT / "frontend" / "dist"
@@ -111,10 +115,14 @@ def get_ticket(ticket_id: str):
 
 @app.post("/api/tickets", response_model=Ticket, status_code=201)
 def create_ticket(data: TicketCreate):
+    """The LLM chooses the priority and tags. The keyword rules do if it can't."""
+    decision = suggest.suggest(data.subject, data.body)
     return db.create_ticket(
         **data.model_dump(),
-        priority=assign_priority(data.subject, data.body),
+        priority=decision.priority,
+        tags=decision.tags,
         type=assign_type(data.subject, data.body),
+        decision=decision,
     )
 
 
@@ -148,9 +156,55 @@ def list_agents():
 def suggest_triage(ticket_id: str):
     """Return a suggestion only. The agent applies it with a normal update."""
     ticket = _found(db.get_ticket(ticket_id))
-    return suggest(ticket["subject"], ticket["body"])
+    return suggest.suggest(ticket["subject"], ticket["body"])
+
+
+@app.get("/api/ai", response_model=AISettings)
+def ai_settings():
+    return {
+        "prompt": suggest.current_prompt(),
+        "default_prompt": suggest.DEFAULT_PROMPT,
+        "fixed_prompt": suggest.FIXED_PROMPT,
+        "model": suggest.MODEL,
+        "timeout_seconds": suggest.TIMEOUT_SECONDS,
+        "has_key": suggest.has_key(),
+        "rules": RULE_SUMMARY,
+    }
+
+
+@app.put("/api/ai/prompt", response_model=AISettings)
+def save_prompt(data: PromptUpdate):
+    # Saving the default text means "use the default", so later changes to it apply.
+    db.set_prompt(None if data.prompt == suggest.DEFAULT_PROMPT else data.prompt)
+    return ai_settings()
+
+
+@app.post("/api/ai/test", response_model=AITestResult)
+def test_prompt(data: AITest):
+    """Try a prompt on a made-up ticket. Nothing is saved."""
+    answer = suggest.suggest(data.subject, data.body, data.prompt)
+    return {
+        "llm": answer if answer.source == "llm" else None,
+        "fallback_reason": answer.fallback_reason,
+        "duration_ms": answer.duration_ms,
+        "rules": suggest.suggest_with_rules(data.subject, data.body),
+    }
+
+
+@app.get("/api/ai/decisions", response_model=list[Decision])
+def recent_decisions(limit: Annotated[int, Query(ge=1, le=100)] = 20):
+    return db.list_decisions(limit)
 
 
 # Serve the built React app from the same process, so there is one thing to run.
 if FRONTEND_DIST.is_dir():
+
+    # The app has no link to this page. That keeps it out of the way, but anyone
+    # who knows the address can open it.
+    @app.get("/ai", include_in_schema=False)
+    @app.get("/ai/", include_in_schema=False)
+    @app.get("/AI", include_in_schema=False)
+    def ai_page():
+        return FileResponse(FRONTEND_DIST / "index.html")
+
     app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True))

@@ -91,7 +91,7 @@ export function CreateDialog({ onCreated, onCancel }: Props) {
                 {fieldError("body")}
 
                 <p className="muted">
-                  Priority and type are set automatically from the subject and message.
+                  The priority, type and tags are set automatically from the subject and message.
                 </p>
               </div>
 

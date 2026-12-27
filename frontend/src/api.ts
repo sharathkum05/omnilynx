@@ -61,6 +61,35 @@ export interface Suggestion {
   priority: Priority;
   tags: string[];
   source: "llm" | "rules";
+  /** Why the LLM wasn't used, when it wasn't. */
+  fallback_reason: string | null;
+  /** How long the LLM call took, if there was one. */
+  duration_ms: number | null;
+}
+
+/** How a new ticket got its priority and tags. */
+export interface Decision extends Suggestion {
+  ticket_id: string;
+  subject: string;
+  created_at: string;
+}
+
+export interface AiSettings {
+  prompt: string;
+  default_prompt: string;
+  fixed_prompt: string;
+  model: string;
+  timeout_seconds: number;
+  has_key: boolean;
+  rules: { priority: Priority; when: string; examples: string[] }[];
+}
+
+export interface AiTestResult {
+  /** Null when the LLM couldn't answer; `fallback_reason` says why. */
+  llm: Suggestion | null;
+  fallback_reason: string | null;
+  duration_ms: number | null;
+  rules: Suggestion;
 }
 
 export class ApiError extends Error {
@@ -80,7 +109,7 @@ export function errorText(error: unknown): string {
 }
 
 interface RequestOptions {
-  method?: "POST" | "PATCH";
+  method?: "POST" | "PATCH" | "PUT";
   body?: unknown;
   /** The agent making the change, for the ticket's history. */
   agent?: string;
@@ -142,3 +171,13 @@ export const recentActivity = () => request<Activity[]>("/activity?limit=12");
 
 export const addComment = (id: string, body: string, agent: string) =>
   request<Activity>(`/tickets/${id}/comments`, { method: "POST", body: { body }, agent });
+
+export const aiSettings = () => request<AiSettings>("/ai");
+
+export const aiDecisions = () => request<Decision[]>("/ai/decisions");
+
+export const savePrompt = (prompt: string) =>
+  request<AiSettings>("/ai/prompt", { method: "PUT", body: { prompt } });
+
+export const testPrompt = (test: { subject: string; body: string; prompt: string }) =>
+  request<AiTestResult>("/ai/test", { method: "POST", body: test });

@@ -24,9 +24,9 @@ def test_database():
 def client(test_database, monkeypatch):
     """The real app on new, empty tables, with no LLM key."""
     with psycopg.connect(test_database) as conn:
-        conn.execute("DROP TABLE IF EXISTS activity, tickets")
+        conn.execute("DROP TABLE IF EXISTS activity, decisions, settings, tickets")
     monkeypatch.setenv("DATABASE_URL", test_database)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr(main, "seed_if_empty", lambda: None)
     with TestClient(main.app) as test_client:
         yield test_client

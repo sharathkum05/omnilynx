@@ -20,7 +20,7 @@ Press `Cmd+K` or `Ctrl+K` to find any ticket, `C` to create one, and `/` to filt
 | UI | [21st.dev](https://21st.dev) components, Radix UI, dnd-kit, Heroicons, Tailwind CSS 4 and plain CSS | 21st.dev for the sidebar and board design, Radix for accessible menus and dialogs, dnd-kit for dragging |
 | Backend | Python, FastAPI, Pydantic 2, Uvicorn | A REST API that returns JSON |
 | Database | Postgres, on Neon when hosted | Plain SQL through `psycopg` 3, with no ORM |
-| LLM (optional) | Claude Haiku through the Anthropic Python SDK | Suggests a priority and tags |
+| LLM (optional) | OpenAI `gpt-6-luna` through the OpenAI Python library | Sets the priority and tags of a new ticket |
 | Tests | pytest and FastAPI's `TestClient` | Test the API on a real Postgres database |
 | Hosting | Vercel and Neon | Vercel runs the FastAPI app, which also serves the built frontend |
 
@@ -49,7 +49,7 @@ Open http://localhost:8000. The first start creates the tables and loads 20 samp
 - **To run the tests,** use `make test`. They use their own database, `ticket_triage_test`, because they drop its tables. Set `TEST_DATABASE_URL` to use a different one.
 - **To try 100,000 tickets,** run `make run-large` and open http://localhost:8001. The tickets are made up and go in their own database, `ticket_triage_100k`, so your normal one isn't touched. Making them takes a few seconds the first time.
 
-**Optional:** to get suggestions from an LLM, copy `.env.example` to `.env`, add an Anthropic API key, and restart. Everything works without a key.
+**Optional:** to have an LLM set priorities and tags, copy `.env.example` to `.env`, add your key as `OPENAI_API_KEY`, and restart. Without a key, the keyword rules do it.
 
 ## Hosting
 
@@ -57,12 +57,12 @@ The demo runs on Vercel, with a Postgres database hosted by Neon. The code is th
 
 - **Choosing the database:** the app connects to `DATABASE_URL`. If it isn't set, it uses `postgresql://localhost/ticket_triage`.
 - **First start:** the app creates its tables and loads the sample tickets, the same as locally.
-- **Suggestions:** the demo has no Anthropic key, so they come from the keyword rules.
+- **LLM:** set `OPENAI_API_KEY` in the Vercel project. Without it, the keyword rules set every priority.
 - **Deploying:** connect a Postgres database to the Vercel project, then run `npx vercel deploy --prod`. The build is set up in `pyproject.toml` and `vercel.json`.
 
 ## Data model
 
-There are two tables. `tickets` holds the current state:
+There are four tables. `tickets` holds the current state:
 
 | Column | Notes |
 |---|---|
@@ -76,6 +76,8 @@ There are two tables. `tickets` holds the current state:
 | `assignee` | An agent's ID, or null |
 
 `activity` holds each ticket's comments and field changes: who, when, and the old and new values.
+
+`decisions` holds how each new ticket got its priority: the LLM or the rules, the answer, how long it took, and why the LLM wasn't used. `settings` holds the LLM's prompt once someone has changed it.
 
 The UI shows `t_001` as `SUP-1`, which is easier to say and search for.
 
@@ -95,6 +97,10 @@ The database also enforces the allowed statuses and priorities with `CHECK` cons
 | `GET /api/activity?limit=` | Recent activity across all tickets |
 | `GET /api/agents` | The support team |
 | `POST /api/tickets/{id}/suggest` | Suggests a priority and up to 3 tags without saving them |
+| `GET /api/ai` | The LLM's prompt and settings, and whether there is a key |
+| `PUT /api/ai/prompt` | Changes the prompt |
+| `POST /api/ai/test` | Tries a prompt on a ticket without saving anything |
+| `GET /api/ai/decisions?limit=` | How the newest tickets got their priority |
 
 The list and the counts take the filters `status`, `priority`, `type`, `assignee` and `q`. Repeat a filter to allow several values, such as `status=open&status=in_progress`. Use `priority=none` and `assignee=unassigned` for empty fields. The list also takes:
 
@@ -115,7 +121,7 @@ FastAPI also serves interactive docs at `/docs`.
 
 ## Priority rules
 
-Every new ticket gets one of three priorities. A ticket is high for any one of three reasons:
+These rules set a new ticket's priority when the [LLM](#stretch-goal-an-llm-sets-the-priority-and-tags) can't, and always for the sample tickets. The LLM's prompt uses the same three definitions. A ticket is high for any one of three reasons:
 
 | Priority | The rule | Words that trigger it |
 |---|---|---|
@@ -142,7 +148,7 @@ What the rules can't do:
 - **Work out dates.** "By tomorrow" is high, but "by January 5" is medium, because the rules match words and don't compare dates.
 - **Understand other languages.** They are English only.
 
-A ticket's type is set in a similar way: something broken, charged wrongly or down is an incident, "how do I" makes it a question, and anything else is a request.
+A ticket's type is always set by rules, in a similar way: something broken, charged wrongly or down is an incident, "how do I" makes it a question, and anything else is a request.
 
 ## Key decisions and tradeoffs
 
@@ -164,17 +170,32 @@ A ticket's type is set in a similar way: something broken, charged wrongly or do
 - **The server owns validation.** The form shows the server's messages instead of repeating the rules in React. The cost is one request to find out about a mistake.
 - **One process serves the API and the built frontend.** That keeps setup short and avoids CORS.
 
-## Stretch goal: LLM suggestions
+## Stretch goal: an LLM sets the priority and tags
 
-In a ticket, **Suggest priority and tags** asks Claude for a priority and up to 3 tags.
+This is the stretch goal I picked. When a ticket is created, the backend asks OpenAI for a priority and up to 3 tags. If that fails or takes longer than 5 seconds, the keyword rules decide.
 
-- **The agent decides.** Nothing is saved until they click Apply.
-- **Creating a ticket never waits for the LLM.** New tickets always get their priority from the rules.
-- **It falls back to the rules** if there is no key, the call fails or takes more than about 8 seconds, or the answer isn't valid. The UI says which source was used.
-- **Ticket text is treated as untrusted.** The prompt tells the model to ignore instructions inside it, and the answer must match a fixed schema.
-- **Privacy:** with a key set, clicking the button sends that ticket's subject and body to Anthropic. The customer's email address field is not sent.
+1. The backend sends the system prompt and the ticket's subject and body to `gpt-6-luna`.
+2. The model answers in a fixed format, where the priority can only be `low`, `medium` or `high`.
+3. The backend checks the answer again and saves the ticket. The model never touches the database.
+4. With no key, an error, a slow answer or an invalid one, the backend uses the [priority rules](#priority-rules) instead. The ticket is created either way.
 
-The tests run the real SDK against a local stand-in server, including a real timeout.
+The code is in [`suggest.py`](backend/app/suggest.py). In a ticket, **Suggest priority and tags** runs the same steps again, for example after the subject changes, and saves nothing until the agent clicks Apply.
+
+**The AI settings page is at `/ai`.** The app doesn't link to it, so you have to type the address. There you can:
+
+- edit the system prompt, or go back to the default
+- test a ticket and compare the LLM's answer with the rules' answer, without saving anything
+- see the last 20 tickets: whether the LLM or the rules decided, how long it took, and why the LLM wasn't used
+
+Decisions and tradeoffs:
+
+- **Creating a ticket can take up to 5 seconds longer.** The alternative is to save the ticket first and fill in the priority later, but then a ticket could change place in the queue while an agent is looking at it.
+- **The limit covers the whole call.** The OpenAI library restarts its own timeout at each network step, so I added one around all of it. There are no retries.
+- **Part of the prompt can't be edited.** The three allowed priorities and the instruction to ignore commands inside a ticket are always added by the code.
+- **`/ai` has no login.** Anyone who knows the address can change the prompt, and each test uses the owner's OpenAI credit. The API key is only on the server and is never sent to the browser.
+- **Privacy:** with a key set, each new ticket's subject and body go to OpenAI, with a request not to store the response. The customer's email address field is not sent.
+
+The tests run the real OpenAI library against a local stand-in server, including slow, failed and invalid answers.
 
 ## With another day
 
@@ -200,4 +221,4 @@ _To be filled in._
 - **Synthetic data:** the first place I used AI was to draft the sample data: the 20 tickets and their comments in [`seed.py`](backend/app/seed.py), and the text templates in [`bulk.py`](backend/app/bulk.py) that a script combines into 100,000 tickets. None of it is real customer data. Priorities and types aren't written into the data; the app's own rules set them when it loads.
 - **UI:** I chose the sidebar, board and loading spinner components from [21st.dev](https://21st.dev), a library of community React components, and used Claude to adapt them to this app. All three are listed under [Credits](#credits).
 - **Code, tests and docs:** I used Claude to plan the work and to write the code, the tests and this README.
-- **Inside the app:** the optional **Suggest priority and tags** button calls Claude, as described under [LLM suggestions](#stretch-goal-llm-suggestions).
+- **Inside the app:** OpenAI sets the priority and tags of new tickets when a key is set, as described under [the stretch goal](#stretch-goal-an-llm-sets-the-priority-and-tags).

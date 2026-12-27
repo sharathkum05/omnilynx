@@ -70,6 +70,35 @@ PRIORITY_RULES: list[tuple[str, list[str]]] = [
     ),
 ]
 
+# The rules in words, for the /ai page. A test checks every example against them.
+RULE_SUMMARY = [
+    {
+        "priority": "high",
+        "when": "The customer can't use the product at all",
+        "examples": ["outage", "site is down", "can't log in", "locked out"],
+    },
+    {
+        "priority": "high",
+        "when": "Money or data is at risk",
+        "examples": ["charged twice", "payment failed", "data loss", "security breach", "hacked"],
+    },
+    {
+        "priority": "high",
+        "when": "A deadline is close",
+        "examples": ["production launch", "go live", "deadline", "by tomorrow", "time-sensitive"],
+    },
+    {
+        "priority": "medium",
+        "when": "Part of the product has a problem, or nothing else matches",
+        "examples": ["error", "crashes", "not working", "broken", "slow"],
+    },
+    {
+        "priority": "low",
+        "when": "Nothing is wrong, so it can wait",
+        "examples": ["how do I", "feedback", "feature request", "suggestion", "typo"],
+    },
+]
+
 # The rules don't know, so a person should look.
 DEFAULT_PRIORITY = "medium"
 
