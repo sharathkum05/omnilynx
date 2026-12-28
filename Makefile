@@ -4,7 +4,7 @@ VENV := backend/.venv/bin
 # dates with what they depend on, so only what has changed is installed again.
 PYTHON_READY := backend/.venv/.installed
 NODE_READY := frontend/node_modules/.installed
-FRONTEND_FILES := $(shell find frontend/src -type f) $(wildcard frontend/*.html frontend/*.json frontend/*.ts)
+FRONTEND_FILES := $(shell find frontend/src frontend/public -type f) $(wildcard frontend/*.html frontend/*.json frontend/*.ts)
 LARGE_DATABASE_URL ?= postgresql://localhost/ticket_triage_100k
 
 .PHONY: install db run run-large test dev-api dev-web
