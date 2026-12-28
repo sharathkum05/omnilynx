@@ -110,4 +110,4 @@ Around 3 to 4 hours.
 ## Where I used AI tools
 
 - **Synthetic data:** AI drafted the 20 sample tickets and the text templates behind the 100,000 made-up ones.
-- **Coding:** I chose the UI components and made the key decisions, and used Claude to write the code, tests and this README faster.
+- **Coding:** I chose the UI components from 21st Dev Library and made the key decisions like choosing the stack and executing requirements, and used Claude to write the code and tests.
