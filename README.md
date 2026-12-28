@@ -1,6 +1,6 @@
 # Omnilynx coding assessment
 
-**Live demo:** https://ticket-triage-seven.vercel.app
+**here is the Live demo link:** https://ticket-triage-seven.vercel.app
 
 Two more pages, which the app doesn't link to: [`/100k`](https://ticket-triage-seven.vercel.app/100k) shows the list with 100,000 tickets, and [`/ai`](https://ticket-triage-seven.vercel.app/ai) has the AI prompt and its recent decisions.
 
