@@ -69,18 +69,17 @@ The columns of `tickets`:
 
 ## Tradeoffs
 
-1. **Set the priority now, or in the background?** I set it while the ticket is being created, so every ticket is ready to sort straight away. The cost is speed: creating one can take up to 5 seconds. With many more tickets, I'd save first and let a message queue handle the AI.
-2. **AI, or keep customer data in-house?** AI can understand wording that a keyword list misses, but each ticket's subject and message go to OpenAI. I don't send the customer's email address field, and I ask OpenAI not to store the response. For sensitive data, I'd use only the keyword rules or a model we host ourselves.
-3. **Fast reading, or fast saving?** Support teams look at lists far more often than they create tickets, so I chose fast reading. The cost is storage and slower saves: at 100,000 tickets, the indexes take 57 MB and the tickets 26 MB. If far more tickets came in, I'd keep only the sorts people use.
-4. **Jump to any page, or the same speed on every page?** I chose jumping, so later pages of the list are slower: about 5 ms for the first and up to 35 ms for the last. With millions of tickets, I'd use cursors there too.
+1. **Offset vs cursor pagination: I used both.** The list uses offset, so you can jump to any page, but page 2,000 takes up to 35 ms instead of 5 ms. The board uses cursors, which stay fast and don't skip or repeat tickets, but can only move forward.
+2. **Fast reads vs fast writes: I chose reads.** A support team opens and sorts lists far more often than it creates tickets, so every sort order has an index. The cost is that each new ticket updates 11 indexes, which take 57 MB against 26 MB of tickets at 100,000.
+3. **Row locks vs version numbers: I chose row locks.** Each update locks its ticket for a moment, so the history is always correct. The cost is that if two people edit the same field, the last save wins with no warning. Version numbers would catch that, but people would have to redo their edit, and conflicts are rare in a team of three.
+4. **Database search vs a search engine: I chose database search.** Even with 100,000 tickets, the slowest search I measured takes about 28 ms, so a tool like Elasticsearch would be one more system to run for little gain. The cost is no typo correction and no ranking by relevance.
 
 ## With another day
 
 1. **Logins with organizations,** so each team sees only its own tickets and the history can be trusted.
-2. **A message queue for the AI work,** so creating a ticket is instant and the AI can scale separately.
-3. **Switching AI models from the `/ai` page.** Add other providers, such as Claude or Gemini, and compare their answers, speed and cost on the same ticket. The keys would stay on the server.
-4. **A warning when two people edit the same ticket.** Today the last save wins.
-5. **Frontend tests** for the main flow.
+2. **Switching AI models from the `/ai` page.** Add other providers, such as Claude or Gemini, and compare their answers, speed and cost on the same ticket. The keys would stay on the server.
+3. **A warning when two people edit the same ticket.** Today the last save wins.
+4. **Frontend tests** for the main flow.
 
 ## Time spent
 
