@@ -88,6 +88,7 @@ An agent can change the priority at any time. The full list is in [`backend/app/
 5. **Two kinds of pagination.** The list uses page numbers, so you can jump straight to page 2,000. The board continues from the last card shown (a cursor), so new tickets don't cause repeats or gaps.
 6. **A change and its history are saved together.** Both go in one database transaction, so the history always matches what happened to the ticket.
 7. **The AI settings and the 100,000-ticket test have their own pages.** They are at `/ai` and `/100k`, and the app doesn't link to them. Support agents don't need either one for their daily work, so the main app stays only about tickets.
+8. **A rate limit, just in case.** This repo is public and the live demo has no login, so anyone could run a script and use up my OpenAI credits. Vercel's firewall allows each visitor 30 changes a minute, such as creating or editing tickets, and stops the rest before they reach the app. Reading and searching aren't limited. An attack from many computers could still get past it, so my OpenAI account has a spending limit too.
 
 ## Tradeoffs
 
