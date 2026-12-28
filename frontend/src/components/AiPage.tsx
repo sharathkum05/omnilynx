@@ -20,6 +20,13 @@ import { PriorityLabel, Tags } from "./labels";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
+// One call costs far less than a cent, so rounding to cents would show $0.00.
+const dollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumSignificantDigits: 2,
+});
+
 /** Opened at /ai. Nothing in the app links here. */
 export function AiPage() {
   const [settings, setSettings] = useState<AiSettings>();
@@ -263,7 +270,11 @@ function TestBox({ prompt, saved }: { prompt: string; saved: boolean }) {
                   </p>
                 )}
                 {result.duration_ms !== null && (
-                  <p className="muted">Took {seconds(result.duration_ms)}</p>
+                  <p className="muted">
+                    Took {seconds(result.duration_ms)}
+                    {result.llm?.cost_usd != null &&
+                      ` and cost ${dollars.format(result.llm.cost_usd)}`}
+                  </p>
                 )}
               </dd>
             </div>
@@ -350,6 +361,9 @@ function Decisions({ decisions }: { decisions: Decision[] }) {
                     <span className="muted"> after {seconds(decision.duration_ms)}</span>
                   )}
                 </p>
+                {decision.cost_usd !== null && (
+                  <p className="muted">Cost {dollars.format(decision.cost_usd)}</p>
+                )}
                 {decision.fallback_reason && <p className="muted">{decision.fallback_reason}</p>}
               </div>
               <time

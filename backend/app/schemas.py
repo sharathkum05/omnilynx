@@ -162,6 +162,9 @@ class Suggestion(BaseModel):
     fallback_reason: str | None = None
     # How long the LLM call took, if there was one.
     duration_ms: int | None = None
+    # What the LLM's answer cost. Null when the rules decided, even though OpenAI
+    # may still charge for a call that failed or ran out of time.
+    cost_usd: float | None = None
 
 
 class Decision(Suggestion):

@@ -65,6 +65,8 @@ export interface Suggestion {
   fallback_reason: string | null;
   /** How long the LLM call took, if there was one. */
   duration_ms: number | null;
+  /** What the LLM's answer cost in dollars. Null when the rules decided or it wasn't saved. */
+  cost_usd: number | null;
 }
 
 /** How a new ticket got its priority and tags. */

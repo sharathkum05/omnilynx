@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from app import suggest
+from app import db, suggest
 from app.priority import RULE_SUMMARY, assign_priority
 
 NEW_TICKET = {
@@ -19,12 +19,19 @@ NEW_TICKET = {
 
 @pytest.fixture
 def llm(client, monkeypatch):
-    """A stand-in for the OpenAI API. Tests set `text`, `status`, `delay` or `drip`."""
+    """A stand-in for the OpenAI API. Tests set the values below."""
 
     class Handler(BaseHTTPRequestHandler):
         text = json.dumps({"priority": "low", "tags": ["from-llm"]})
         status = 200
         delay = 0.0
+        usage = {
+            "input_tokens": 300,
+            "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+            "output_tokens": 20,
+            "output_tokens_details": {"reasoning_tokens": 0},
+            "total_tokens": 320,
+        }
         drip = False  # send spaces while "thinking", so the connection looks alive
         requests = []
 
@@ -52,6 +59,7 @@ def llm(client, monkeypatch):
                     "parallel_tool_calls": True,
                     "tool_choice": "auto",
                     "tools": [],
+                    "usage": Handler.usage,
                 }
                 if Handler.status == 200
                 else {"error": {"message": "Failed", "type": "test", "code": None}}
@@ -111,7 +119,50 @@ def test_the_llm_sets_the_priority_and_tags_of_a_new_ticket(client, llm):
         "priority": "medium",
         "tags": ["refund", "billing", "late-fee"],
         "fallback_reason": None,
+        "cost_usd": 0.00004,
     }
+
+
+@pytest.mark.parametrize(
+    ("cached", "written", "cost"),
+    [
+        (0, 0, 0.00021),  # 2,000 x $0.10 + 20 x $0.50, per million
+        (1500, 0, 0.000075),  # 500 x $0.10 + 1,500 x $0.01 + 20 x $0.50
+        (0, 1500, 0.0002475),  # 500 x $0.10 + 1,500 x $0.125 + 20 x $0.50
+    ],
+)
+def test_the_cost_counts_cached_tokens_at_their_own_price(client, llm, cached, written, cost):
+    llm.usage = {
+        **llm.usage,
+        "input_tokens": 2000,
+        "input_tokens_details": {"cached_tokens": cached, "cache_write_tokens": written},
+    }
+    create(client)
+    assert last_decision(client)["cost_usd"] == cost
+
+
+def test_an_answer_without_token_counts_is_still_used(client, llm):
+    llm.usage = None
+    assert create(client)["priority"] == "low"
+    assert last_decision(client)["cost_usd"] is None
+
+
+def test_costs_can_be_saved_in_an_older_database(client, llm):
+    with db.connect() as conn:
+        conn.execute("ALTER TABLE decisions DROP COLUMN cost_usd")
+        conn.execute(
+            "INSERT INTO tickets (customer_email, subject, body, created_at) "
+            "VALUES ('jane@acme.com', 'Old', 'Old', '2026-12-01T00:00:00Z')"
+        )
+        conn.execute(
+            "INSERT INTO decisions (ticket_id, created_at, source, priority, tags) "
+            "VALUES (1, '2026-12-01T00:00:00Z', 'llm', 'low', '[]')"
+        )
+    db.init_db()
+
+    create(client)
+    costs = [decision["cost_usd"] for decision in client.get("/api/ai/decisions").json()]
+    assert costs == [0.00004, None]
 
 
 def test_what_is_sent_to_openai(client, llm):
@@ -136,6 +187,7 @@ def test_the_rules_decide_without_an_api_key(client):
     assert decision["source"] == "rules"
     assert decision["fallback_reason"] == "No API key is set"
     assert decision["duration_ms"] is None
+    assert decision["cost_usd"] is None
 
 
 @pytest.mark.parametrize(

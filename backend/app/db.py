@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS decisions (
     priority        TEXT NOT NULL,
     tags            TEXT NOT NULL,
     fallback_reason TEXT,
-    duration_ms     INTEGER
+    duration_ms     INTEGER,
+    cost_usd        DOUBLE PRECISION
 );
 
 -- Settings changed in the app. Today that is only the LLM's prompt.
@@ -163,16 +164,22 @@ def startup() -> Iterator[None]:
             _shared.reset(token)
 
 
+def _columns(conn: Connection, table: str) -> set[str]:
+    rows = conn.execute(
+        "SELECT column_name AS name FROM information_schema.columns "
+        "WHERE table_name = %s AND table_schema = current_schema()",
+        (table,),
+    )
+    return {row["name"] for row in rows}
+
+
 def init_db() -> None:
     with connect() as conn:
         conn.execute(SCHEMA)
-        existing = {
-            row["name"]
-            for row in conn.execute(
-                "SELECT column_name AS name FROM information_schema.columns "
-                "WHERE table_name = 'tickets' AND table_schema = current_schema()"
-            )
-        }
+        # Databases made before costs were saved don't have this column.
+        if "cost_usd" not in _columns(conn, "decisions"):
+            conn.execute("ALTER TABLE decisions ADD COLUMN cost_usd DOUBLE PRECISION")
+        existing = _columns(conn, "tickets")
         for name, (kind, expression) in SORT_COLUMNS.items():
             if name in existing:
                 continue
@@ -384,7 +391,8 @@ def create_ticket(
         if decision:
             conn.execute(
                 "INSERT INTO decisions (ticket_id, created_at, source, priority, tags, "
-                "fallback_reason, duration_ms) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                "fallback_reason, duration_ms, cost_usd) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     row["id"],
                     created_at,
@@ -393,6 +401,7 @@ def create_ticket(
                     json.dumps(decision.tags),
                     decision.fallback_reason,
                     decision.duration_ms,
+                    decision.cost_usd,
                 ),
             )
         return _to_ticket(row)

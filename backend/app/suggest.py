@@ -6,6 +6,7 @@ import os
 import time
 
 import openai
+from openai.types.responses import ResponseUsage
 from pydantic import BaseModel
 
 from . import db
@@ -15,6 +16,13 @@ from .schemas import Priority, Suggestion, clean_tags
 logger = logging.getLogger(__name__)
 
 MODEL = "gpt-6-luna"
+# Dollars per million tokens at OpenAI's standard rate, checked on 2026-12-27:
+# https://developers.openai.com/api/docs/models/gpt-6-luna
+# Update these when changing MODEL.
+INPUT_PRICE = 0.10
+CACHED_INPUT_PRICE = 0.01
+CACHE_WRITE_PRICE = 0.125
+OUTPUT_PRICE = 0.50
 TIMEOUT_SECONDS = 5
 MAX_SUGGESTED_TAGS = 3
 
@@ -58,7 +66,22 @@ def current_prompt() -> str:
     return db.get_prompt() or DEFAULT_PROMPT
 
 
-async def _ask_llm(subject: str, body: str, prompt: str) -> LLMAnswer:
+def _cost(usage: ResponseUsage) -> float:
+    """What a call cost in dollars, from the tokens OpenAI says it used."""
+    # Both are already included in input_tokens. OpenAI only caches long prompts.
+    cached = usage.input_tokens_details.cached_tokens
+    written = usage.input_tokens_details.cache_write_tokens
+    millionths = (
+        (usage.input_tokens - cached - written) * INPUT_PRICE
+        + cached * CACHED_INPUT_PRICE
+        + written * CACHE_WRITE_PRICE
+        + usage.output_tokens * OUTPUT_PRICE
+    )
+    return round(millionths / 1_000_000, 9)
+
+
+async def _ask_llm(subject: str, body: str, prompt: str) -> tuple[LLMAnswer, float | None]:
+    """The LLM's answer and what it cost."""
     # Someone is waiting, so one quick attempt beats several slow ones.
     async with openai.AsyncOpenAI(max_retries=0) as client:
         response = await client.responses.parse(
@@ -72,7 +95,7 @@ async def _ask_llm(subject: str, body: str, prompt: str) -> LLMAnswer:
         )
     if response.output_parsed is None:
         raise ValueError("The model declined to answer")
-    return response.output_parsed
+    return response.output_parsed, _cost(response.usage) if response.usage else None
 
 
 def _reason(error: Exception) -> str:
@@ -114,10 +137,14 @@ def suggest(subject: str, body: str, prompt: str | None = None) -> Suggestion:
     try:
         # The client's own timeout restarts with each network step. This one
         # covers the whole call.
-        llm = asyncio.run(asyncio.wait_for(_ask_llm(subject, body, prompt), TIMEOUT_SECONDS))
+        llm, cost = asyncio.run(
+            asyncio.wait_for(_ask_llm(subject, body, prompt), TIMEOUT_SECONDS)
+        )
         # One spelling per tag: "feature request" and "feature-request" are the same.
         tags = ["-".join(tag.split()) for tag in llm.tags[:MAX_SUGGESTED_TAGS]]
-        answer = Suggestion(priority=llm.priority, tags=clean_tags(tags), source="llm")
+        answer = Suggestion(
+            priority=llm.priority, tags=clean_tags(tags), source="llm", cost_usd=cost
+        )
     except Exception as error:
         # Deliberately broad: whatever goes wrong with the LLM, the ticket
         # still needs a priority. The cause goes to the log.

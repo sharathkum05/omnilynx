@@ -76,7 +76,7 @@ There are four tables. `tickets` holds the current state:
 
 `activity` holds each ticket's comments and field changes: who, when, and the old and new values.
 
-`decisions` holds how each new ticket got its priority: the LLM or the rules, the answer, how long it took, and why the LLM wasn't used. `settings` holds the LLM's prompt once someone has changed it.
+`decisions` holds how each new ticket got its priority: the LLM or the rules, the answer, how long it took, what it cost, and why the LLM wasn't used. `settings` holds the LLM's prompt once someone has changed it.
 
 The UI shows `t_001` as `SUP-1`, which is easier to say and search for.
 
@@ -184,13 +184,14 @@ The code is in [`suggest.py`](backend/app/suggest.py). In a ticket, **Suggest pr
 
 - edit the system prompt, or go back to the default
 - test a ticket and compare the LLM's answer with the rules' answer, without saving anything
-- see the last 20 tickets: whether the LLM or the rules decided, how long it took, and why the LLM wasn't used
+- see the last 20 tickets: whether the LLM or the rules decided, how long it took, what it cost, and why the LLM wasn't used
 
 Decisions and tradeoffs:
 
 - **Creating a ticket can take up to 5 seconds longer.** The alternative is to save the ticket first and fill in the priority later, but then a ticket could change place in the queue while an agent is looking at it.
 - **The limit covers the whole call.** The OpenAI library restarts its own timeout at each network step, so I added one around all of it. There are no retries.
 - **Part of the prompt can't be edited.** The three allowed priorities and the instruction to ignore commands inside a ticket are always added by the code.
+- **The cost of each answer is worked out in the app.** OpenAI returns the number of tokens, not a price, so [`suggest.py`](backend/app/suggest.py) holds the model's prices. They need updating if OpenAI changes them. A failed or timed-out call shows no cost, although OpenAI may still charge for it.
 - **`/ai` has no login.** Anyone who knows the address can change the prompt, and each test uses the owner's OpenAI credit. The API key is only on the server and is never sent to the browser.
 - **Privacy:** with a key set, each new ticket's subject and body go to OpenAI, with a request not to store the response. The customer's email address field is not sent.
 
