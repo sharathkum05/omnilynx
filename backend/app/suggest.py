@@ -31,13 +31,15 @@ DEFAULT_PROMPT = """\
 You triage customer support tickets. Choose a priority and up to 3 tags.
 
 Priorities:
-- urgent: the product is down for everyone; money or data is at risk, such as \
+- urgent: the whole product is down for everyone; money or data is at risk, such as \
 a double charge, lost data or a security breach; or something is due soon, \
 such as a launch or a demo today or tomorrow, even if the request itself is small
-- high: one customer is blocked, because they can't get into an account they \
-already have or their payment fails
-- medium: part of the product has a problem, or it is a normal request with no \
-close deadline, such as asking for access, an invoice or an account change
+- high: a technical failure stops the customer from working, such as a login \
+that doesn't work, an app that crashes, one service such as the API or search \
+being down, server errors, timeouts or a failed payment
+- medium: something works badly but doesn't stop them, such as a slow page or a \
+broken export, or it is a normal request with nothing due soon, such as asking \
+for access, an invoice or an account change
 - low: nothing is wrong, such as feedback, a typo, a how-to \
 question or a feature request
 

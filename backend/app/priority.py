@@ -1,8 +1,10 @@
 """Keyword rules that give a new ticket its priority and type.
 
-- urgent: everyone is blocked, money or data is at risk, or a deadline is close
-- high: one customer is blocked, because they can't get in or can't pay
-- medium: part of the product has a problem, or nothing below matches
+- urgent: the whole product is down, money or data is at risk, or it is
+  time-sensitive
+- high: a technical failure stops a customer, such as a login that doesn't work,
+  a crash or one service being down
+- medium: something works badly but doesn't stop them, or nothing below matches
 - low: nothing is wrong, so it can wait
 
 Levels are checked from most to least severe and the first match wins, so a
@@ -12,11 +14,12 @@ ticket mentioning both "outage" and "feature request" is urgent.
 import re
 
 _CANT = r"(can't|cannot|can not|couldn't|unable to)"
+_DOWN = r"(is |are |has been |have been |went )?(still |completely |currently )?down"
 _EVERYONE = r"(everyone|everybody|all (of )?(our |the |my )?(users|customers|staff)|(our|the|my) (whole|entire) (team|company|office))"
 
-EVERYONE_BLOCKED = [
+ALL_DOWN = [
     r"outage",
-    r"(site|website|service|system|server|app|api|everything) (is |are |has been |have been |went )?(still |completely |currently )?down",
+    rf"(site|website|system|app|platform|everything) {_DOWN}",
     r"everything (is |has )?(broken|stopped working)",
     rf"(broken|down|not working|unavailable|blocked) for {_EVERYONE}",
     r"(nobody|no one|none of us) can (log ?in|sign ?in|access|open|load|use)",
@@ -33,7 +36,7 @@ MONEY_OR_DATA = [
     r"(been )?hacked",
 ]
 
-# A real deadline is close. "Launch" alone isn't enough: "the app won't launch"
+# Something is due soon. "Launch" alone isn't enough: "the app won't launch"
 # is a bug. "Urgent" and "ASAP" aren't here, because they don't say what is due.
 TIME_SENSITIVE = [
     r"(prod|production|product|our) (launch|release|deploy|deployment)",
@@ -48,25 +51,37 @@ TIME_SENSITIVE = [
     r"time[- ]sensitive",
 ]
 
-ONE_CUSTOMER_BLOCKED = [
+TECHNICAL_FAILURE = [
+    # Getting in
     rf"{_CANT} (log ?in(to)?|sign ?in(to)?)",
     rf"{_CANT} access (anything|(my|our|the) (account|workspace|app|site|service))",
     r"locked out",
+    r"(log-?in|sign-?in) (is |page is )?(not working|isn't working|broken|failing|fails)",
+    # Crashes
+    r"crash(es|ed|ing)?",
+    r"(app|site|website) (is |has )?(not|isn't|stopped) working",
+    r"(app|site|website|page) (won't|doesn't|does not) (open|start|launch|load)",
+    # One service, not the whole product
+    rf"(apis?|servers?|services?|databases?|endpoints?|webhooks?|integrations?|dashboard|log-?in|search|checkout|emails?) {_DOWN}",
+    r"(http|error|status|returns?|returning) 5\d\d",
+    r"5\d\d errors?",
+    r"internal server error",
+    r"(timeouts?|timed out|timing out)",
+    # Paying
     r"(payment|card) (has |was |is |has been )?(failed|declined)",
 ]
 
-PART_BROKEN = [
+WORKS_BADLY = [
     r"errors?",
-    r"crash(es|ed|ing)?",
     r"(not|isn't|stopped) working",
     r"broken",
     r"slow",
 ]
 
 PRIORITY_RULES: list[tuple[str, list[str]]] = [
-    ("urgent", [*EVERYONE_BLOCKED, *MONEY_OR_DATA, *TIME_SENSITIVE]),
-    ("high", ONE_CUSTOMER_BLOCKED),
-    ("medium", PART_BROKEN),
+    ("urgent", [*ALL_DOWN, *MONEY_OR_DATA, *TIME_SENSITIVE]),
+    ("high", TECHNICAL_FAILURE),
+    ("medium", WORKS_BADLY),
     (
         "low",
         [
@@ -84,7 +99,7 @@ PRIORITY_RULES: list[tuple[str, list[str]]] = [
 RULE_SUMMARY = [
     {
         "priority": "urgent",
-        "when": "Everyone is blocked",
+        "when": "The whole product is down",
         "examples": ["outage", "site is down", "nobody can log in", "broken for everyone"],
     },
     {
@@ -94,18 +109,26 @@ RULE_SUMMARY = [
     },
     {
         "priority": "urgent",
-        "when": "A deadline is close",
+        "when": "Time-sensitive: something is due soon",
         "examples": ["production launch", "go live", "demo this afternoon", "by tomorrow", "deadline"],
     },
     {
         "priority": "high",
-        "when": "One customer can't get in or can't pay",
-        "examples": ["can't log in", "locked out", "can't access my account", "payment failed"],
+        "when": "A technical failure stops a customer from working: the app crashes, "
+        "a service is down, or login or payment fails",
+        "examples": [
+            "app is crashing",
+            "API is down",
+            "500 error",
+            "timeout",
+            "can't log in",
+            "payment failed",
+        ],
     },
     {
         "priority": "medium",
-        "when": "Part of the product has a problem, or nothing else matches",
-        "examples": ["error", "crashes", "not working", "broken", "slow"],
+        "when": "Something works badly but doesn't stop them, or nothing else matches",
+        "examples": ["error", "not working", "broken", "slow"],
     },
     {
         "priority": "low",
@@ -123,11 +146,11 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (
         "incident",
         [
-            # Not TIME_SENSITIVE: a close deadline isn't a fault.
-            *EVERYONE_BLOCKED,
+            # Not TIME_SENSITIVE: a launch or a demo isn't a fault.
+            *ALL_DOWN,
             *MONEY_OR_DATA,
-            *ONE_CUSTOMER_BLOCKED,
-            *PART_BROKEN,
+            *TECHNICAL_FAILURE,
+            *WORKS_BADLY,
             r"declined",
             r"disappeared",
         ],

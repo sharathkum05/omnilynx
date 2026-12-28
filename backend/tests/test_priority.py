@@ -20,7 +20,15 @@ from app.priority import assign_priority, assign_type
         ("Access not given", "I need access to the app", "medium"),
         ("Help center", "I can't access the article on exports", "medium"),
         ("Export to CSV is broken", "It worked last week", "medium"),
-        ("The app crashes", "When I attach a photo", "medium"),
+        ("The app crashes", "When I attach a photo", "high"),
+        ("The app won't launch", "Nothing happens", "high"),
+        ("API is down", "Every call fails", "high"),
+        ("Login is not working", "Please help", "high"),
+        ("Reports", "The endpoint returns 503", "high"),
+        ("Uploads", "Every request timed out", "high"),
+        ("The whole site is down", "Please help", "urgent"),
+        ("Pages are slow", "Since Monday", "medium"),
+        ("Order 500", "Where is it", "medium"),
         ("How do I add a teammate?", "Thanks", "low"),
         ("Feature request: dark mode", "Thanks", "low"),
         ("Change of address", "We moved offices", "medium"),
@@ -46,7 +54,7 @@ def test_a_close_deadline_is_urgent_but_not_an_incident(subject):
 
 
 @pytest.mark.parametrize(
-    "subject", ["The app won't launch", "Congrats on the launch", "I noticed this today", "URGENT"]
+    "subject", ["Congrats on the launch", "I noticed this today", "URGENT"]
 )
 def test_similar_words_without_a_deadline_are_not_urgent(subject):
     assert assign_priority(subject, "Thanks") == "medium"

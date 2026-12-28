@@ -63,11 +63,11 @@ With an OpenAI key, the AI sets a new ticket's priority using these same four de
 
 | Priority | When | Words that trigger it, such as |
 |---|---|---|
-| **Urgent** | Everyone is blocked | outage, site is down, nobody can log in |
+| **Urgent** | The whole product is down | outage, site is down, nobody can log in |
 | | Money or data is at risk | charged twice, data loss, security breach |
-| | A deadline is close | production launch, demo this afternoon, by tomorrow |
-| **High** | One customer can't get in or can't pay | can't log in, locked out, payment failed |
-| **Medium** | Part of the product has a problem, or nothing else matches | error, crashes, not working, slow |
+| | Time-sensitive: something is due soon | production launch, demo this afternoon, by tomorrow |
+| **High** | A technical failure stops a customer from working: the app crashes, a service is down, or login or payment fails | app is crashing, API is down, 500 error, timeout, can't log in, payment failed |
+| **Medium** | Something works badly but doesn't stop them, or nothing else matches | error, broken, slow |
 | **Low** | Nothing is wrong, so it can wait | how do I, feedback, feature request, typo |
 
 - **The most severe match wins.** Urgent is checked first and low last, so "feature request" plus "outage" is urgent.
@@ -81,7 +81,7 @@ An agent can change the priority at any time. The full list is in [`backend/app/
 
 1. **Postgres instead of SQLite.** The app is hosted on Vercel, which has no permanent disk, so a SQLite file there would lose tickets. I use Postgres locally and in the tests too, so what I test is what runs live.
 2. **AI sets the priority, with a hard 5-second limit.** Someone is waiting while the ticket is created, so 5 seconds is the longest I let them wait. If the AI is slow, down or gives an invalid answer, keyword rules set the priority instead. An OpenAI outage never stops a ticket from being created.
-3. **A small, low-cost model: OpenAI's `gpt-6-luna`.** Choosing one of four priorities and a few tags is a simple task, so it doesn't need a large model. In my test, a ticket cost about $0.000045, or roughly 4.5 cents per 1,000 tickets. The model's name and prices are in one file, so moving to another OpenAI model is a small change.
+3. **A small, low-cost model: OpenAI's `gpt-6-luna`.** Choosing one of four priorities and a few tags is a simple task, so it doesn't need a large model. In my test, a ticket cost about $0.00005, or roughly 5 cents per 1,000 tickets. The model's name and prices are in one file, so moving to another OpenAI model is a small change.
 4. **An index for every sort order.** The database does the sorting, not the browser. With 100,000 tickets on my laptop, the first page takes about 5 ms in any order.
 5. **Two kinds of pagination.** The list uses page numbers, so you can jump straight to page 2,000. The board continues from the last card shown (a cursor), so new tickets don't cause repeats or gaps.
 6. **A change and its history are saved together.** Both go in one database transaction, so the history always matches what happened to the ticket.
