@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   errorText,
   getTicket,
@@ -108,4 +108,28 @@ export function useTicketStore(me: string, notify: (message: string) => void): T
     () => ({ tickets, changed, saves, revision, receive, add, update }),
     [tickets, changed, saves, revision, receive, add, update],
   );
+}
+
+/** The ticket in the address. A shared link can point to one that no list has loaded. */
+export function useOpenTicket(
+  id: string | undefined,
+  { tickets, revision, receive }: TicketStore,
+  reloads: number,
+  notify: (message: string) => void,
+): Ticket | undefined {
+  const ticket = id ? tickets.get(id) : undefined;
+  const missing = ticket ? undefined : id;
+  useEffect(() => {
+    if (!missing) return;
+    let current = true;
+    const since = revision();
+    getTicket(missing).then(
+      (found) => receive([found], since),
+      (error) => current && notify(errorText(error)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [missing, reloads, revision, receive, notify]);
+  return ticket;
 }

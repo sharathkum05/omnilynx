@@ -1520,6 +1520,21 @@ button.subject-button {
   font-size: 13px;
 }
 
+/* Read-only tickets have values where others have menus. Lines up with those. */
+.ticket-side dd > .icon-label {
+  padding: 4px 7px;
+}
+
+td > .icon-label {
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.last-load {
+  padding: 16px 24px 0;
+  color: var(--muted);
+}
+
 .set-by {
   margin-left: 8px;
   font-size: 13px;

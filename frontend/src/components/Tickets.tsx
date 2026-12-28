@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import { useSettled, useTicketCounts } from "../pages";
 import { usePreloader } from "../preloader";
-import { hasFilters, total, type Filters } from "../tickets";
+import { hasFilters, total, type Filters, type Sort } from "../tickets";
 import { FilterBar } from "./FilterBar";
 import { TicketBoard, type GroupBy } from "./TicketBoard";
 import { TicketList } from "./TicketList";
@@ -14,10 +14,12 @@ interface Props {
   broken: boolean;
   /** Left out for the list. */
   board?: { groupBy: GroupBy; onGroupBy: (groupBy: GroupBy) => void; onCreate: () => void };
+  /** The list's order until a heading is clicked. Inbox order if left out. */
+  defaultSort?: Sort;
 }
 
 /** The filters, and the tickets that match them on the board or in the list. */
-export function Tickets({ filters, onFilters, searchRef, broken, board }: Props) {
+export function Tickets({ filters, onFilters, searchRef, broken, board, defaultSort }: Props) {
   // Wait for a pause in typing before asking the server.
   const settled: Filters = { ...filters, q: useSettled(filters.q) };
   const counts = useTicketCounts(settled);
@@ -45,7 +47,7 @@ export function Tickets({ filters, onFilters, searchRef, broken, board }: Props)
         />
       );
     }
-    return <TicketList filters={settled} total={count ?? 0} />;
+    return <TicketList filters={settled} total={count ?? 0} defaultSort={defaultSort} />;
   }
 
   return (

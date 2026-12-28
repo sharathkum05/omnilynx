@@ -30,7 +30,7 @@ interface Props {
 }
 
 export function TicketDialog({ ticket, justCreated, onClose }: Props) {
-  const { me, update } = useWorkspace();
+  const { me, readOnly, update } = useWorkspace();
   const [copied, setCopied] = useState(false);
   const returnFocus = useReturnFocus();
 
@@ -91,7 +91,7 @@ export function TicketDialog({ ticket, justCreated, onClose }: Props) {
                 <Subject ticket={ticket} />
                 <h3>Message</h3>
                 <p className="message">{ticket.body}</p>
-                <Triage ticket={ticket} />
+                {!readOnly && <Triage ticket={ticket} />}
                 <Timeline ticket={ticket} />
               </div>
 
@@ -100,7 +100,7 @@ export function TicketDialog({ ticket, justCreated, onClose }: Props) {
                 <dl>
                   <Detail name="Assignee">
                     <AssigneePicker ticket={ticket} />
-                    {ticket.assignee !== me && (
+                    {!readOnly && ticket.assignee !== me && (
                       <button className="link" onClick={() => update(ticket, { assignee: me })}>
                         Assign to me
                       </button>
@@ -118,7 +118,7 @@ export function TicketDialog({ ticket, justCreated, onClose }: Props) {
                     <TypePicker ticket={ticket} />
                   </Detail>
                   <Detail name="Tags">
-                    <TagEditor ticket={ticket} />
+                    {readOnly ? <Tags tags={ticket.tags} /> : <TagEditor ticket={ticket} />}
                   </Detail>
                   <Detail name="Customer">
                     <span className="plain">{ticket.customer_email}</span>
@@ -149,10 +149,11 @@ function Detail({ name, children }: { name: string; children: ReactNode }) {
 
 /** Click to edit. Enter or leaving the field saves; Escape cancels. */
 function Subject({ ticket }: { ticket: Ticket }) {
-  const { update } = useWorkspace();
+  const { readOnly, update } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const cancelled = useRef(false);
 
+  if (readOnly) return <h2>{ticket.subject}</h2>;
   if (!editing) {
     return (
       <h2>
@@ -295,7 +296,7 @@ const TABS = [
 ];
 
 function Timeline({ ticket }: { ticket: Ticket }) {
-  const { me, saves } = useWorkspace();
+  const { me, readOnly, saves } = useWorkspace();
   const [entries, setEntries] = useState<Activity[] | null>(null);
   const [comment, setComment] = useState(drafts.get(ticket.id) ?? "");
   const [sending, setSending] = useState(false);
@@ -334,33 +335,35 @@ function Timeline({ ticket }: { ticket: Ticket }) {
   return (
     <section className="timeline">
       <h3>Activity</h3>
-      <form className="comment-form" onSubmit={send}>
-        <Avatar agentId={me} size={30} />
-        <div>
-          <textarea
-            aria-label="Add a comment"
-            placeholder="Add a comment. Customers can't see it."
-            rows={comment ? 3 : 1}
-            value={comment}
-            onChange={(event) => write(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && comment.trim()) {
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          {comment.trim() && (
-            <button className="primary" disabled={sending}>
-              {sending ? "Saving…" : "Comment"}
-            </button>
-          )}
-          {error && (
-            <p className="field-error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-      </form>
+      {!readOnly && (
+        <form className="comment-form" onSubmit={send}>
+          <Avatar agentId={me} size={30} />
+          <div>
+            <textarea
+              aria-label="Add a comment"
+              placeholder="Add a comment. Customers can't see it."
+              rows={comment ? 3 : 1}
+              value={comment}
+              onChange={(event) => write(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && comment.trim()) {
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+            />
+            {comment.trim() && (
+              <button className="primary" disabled={sending}>
+                {sending ? "Saving…" : "Comment"}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
 
       <Tabs.Root defaultValue="all">
         <Tabs.List className="tabs" aria-label="Show">

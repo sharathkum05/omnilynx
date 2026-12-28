@@ -27,12 +27,14 @@ interface Props {
   filters: Filters;
   /** How many tickets match, on every page. */
   total: number;
+  /** Inbox order if left out. */
+  defaultSort?: Sort;
 }
 
-/** Starts in inbox order. Clicking a heading sorts up, then down, then resets. */
-export function TicketList({ filters, total }: Props) {
+/** Clicking a heading sorts up, then down, then goes back to the default. */
+export function TicketList({ filters, total, defaultSort }: Props) {
   const { open } = useWorkspace();
-  const [sort, setSort] = useState<Sort | null>(null);
+  const [sort, setSort] = useState(defaultSort ?? null);
   const top = useRef<HTMLDivElement>(null);
 
   // A page number only makes sense for the filters and order it was chosen in.
@@ -49,7 +51,9 @@ export function TicketList({ filters, total }: Props) {
 
   function clickHeading(column: SortColumn) {
     if (sort?.column !== column) setSort({ column, descending: false });
-    else setSort(sort.descending ? null : { column, descending: true });
+    else if (!sort.descending) setSort({ column, descending: true });
+    else if (column === defaultSort?.column) setSort({ column, descending: false });
+    else setSort(defaultSort ?? null);
   }
 
   return (

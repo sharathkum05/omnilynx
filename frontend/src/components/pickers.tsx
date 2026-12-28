@@ -1,4 +1,7 @@
-/** One picker per ticket field. Used in the list, the ticket window and the filters. */
+/**
+ * One picker per ticket field. Used in the list, the ticket window and the filters.
+ * Where tickets are read only, each shows its value instead.
+ */
 import { ChevronDownIcon } from "@heroicons/react/16/solid";
 import { PRIORITIES, STATUSES, TYPES, type Agent, type Ticket } from "../api";
 import { UNASSIGNED } from "../tickets";
@@ -44,7 +47,8 @@ export const agentOptions = (agents: Agent[]): Option<string>[] =>
   }));
 
 export function StatusPicker({ ticket }: { ticket: Ticket }) {
-  const { update } = useWorkspace();
+  const { readOnly, update } = useWorkspace();
+  if (readOnly) return <StatusLozenge status={ticket.status} />;
   return (
     <Picker
       name="Status"
@@ -59,7 +63,8 @@ export function StatusPicker({ ticket }: { ticket: Ticket }) {
 }
 
 export function PriorityPicker({ ticket }: { ticket: Ticket }) {
-  const { update } = useWorkspace();
+  const { readOnly, update } = useWorkspace();
+  if (readOnly) return <PriorityLabel priority={ticket.priority} />;
   return (
     <Picker
       name="Priority"
@@ -73,7 +78,8 @@ export function PriorityPicker({ ticket }: { ticket: Ticket }) {
 }
 
 export function TypePicker({ ticket, iconOnly }: { ticket: Ticket; iconOnly?: boolean }) {
-  const { update } = useWorkspace();
+  const { readOnly, update } = useWorkspace();
+  if (readOnly) return <TypeLabel type={ticket.type} iconOnly={iconOnly} />;
   return (
     <Picker
       name="Type"
@@ -87,8 +93,14 @@ export function TypePicker({ ticket, iconOnly }: { ticket: Ticket; iconOnly?: bo
 }
 
 export function AssigneePicker({ ticket }: { ticket: Ticket }) {
-  const { agents, update } = useWorkspace();
+  const { agents, readOnly, update } = useWorkspace();
   const name = useAgentName();
+  const face = (
+    <span className={ticket.assignee ? "icon-label" : "icon-label muted"}>
+      <Avatar agentId={ticket.assignee} /> <span className="clip">{name(ticket.assignee)}</span>
+    </span>
+  );
+  if (readOnly) return face;
   const nobody = {
     value: UNASSIGNED,
     text: "Unassigned",
@@ -105,9 +117,7 @@ export function AssigneePicker({ ticket }: { ticket: Ticket }) {
       options={[nobody, ...agentOptions(agents)]}
       onChange={(id) => update(ticket, { assignee: id === UNASSIGNED ? null : id })}
     >
-      <span className={ticket.assignee ? "icon-label" : "icon-label muted"}>
-        <Avatar agentId={ticket.assignee} /> <span className="clip">{name(ticket.assignee)}</span>
-      </span>
+      {face}
     </Picker>
   );
 }

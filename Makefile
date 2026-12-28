@@ -5,9 +5,8 @@ VENV := backend/.venv/bin
 PYTHON_READY := backend/.venv/.installed
 NODE_READY := frontend/node_modules/.installed
 FRONTEND_FILES := $(shell find frontend/src frontend/public -type f) $(wildcard frontend/*.html frontend/*.json frontend/*.ts)
-LARGE_DATABASE_URL ?= postgresql://localhost/ticket_triage_100k
 
-.PHONY: install db run run-large test dev-api dev-web
+.PHONY: install db run 100k test dev-api dev-web
 
 install: $(PYTHON_READY) frontend/dist/index.html
 
@@ -33,11 +32,9 @@ db: $(PYTHON_READY)
 run: install db
 	$(VENV)/uvicorn app.main:app --app-dir backend --port 8000
 
-# The app with 100,000 tickets in their own database, next to the normal one.
-run-large: install
-	@cd backend && DATABASE_URL=$(LARGE_DATABASE_URL) .venv/bin/python -m app.db
-	cd backend && DATABASE_URL=$(LARGE_DATABASE_URL) .venv/bin/python -m app.bulk 100000
-	cd backend && DATABASE_URL=$(LARGE_DATABASE_URL) .venv/bin/uvicorn app.main:app --port 8001
+# Loads the tickets for the /100k page into their own database.
+100k: $(PYTHON_READY)
+	@cd backend && .venv/bin/python -m app.bulk 100000
 
 test: $(PYTHON_READY)
 	cd backend && .venv/bin/pytest

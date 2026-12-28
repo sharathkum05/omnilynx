@@ -1,15 +1,17 @@
-"""Fill a separate database with many tickets, to try the app at scale.
+"""Fill the separate database behind /100k with made-up tickets.
 
-    DATABASE_URL=postgresql://localhost/ticket_triage_100k python -m app.bulk 100000
+    python -m app.bulk 100000
+
+Its name is the normal database's with _100k at the end, so your own tickets
+are left alone.
 """
 
 import json
-import os
 import random
 import sys
 from datetime import datetime, timedelta, timezone
 
-from psycopg.conninfo import conninfo_to_dict
+from dotenv import load_dotenv
 
 from . import db
 from .agents import AGENT_IDS
@@ -94,16 +96,18 @@ def fill(count: int) -> int:
                 "SELECT id, 'created', created_at FROM tickets "
                 "WHERE id NOT IN (SELECT ticket_id FROM activity WHERE kind = 'created')"
             )
+    if missing:
+        db.tidy()
     return missing
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or not sys.argv[1].isdecimal():
         sys.exit("Say how many tickets the database should have, such as: python -m app.bulk 100000")
-    name = conninfo_to_dict(os.environ.get("DATABASE_URL", "")).get("dbname", "")
-    if not name.endswith("_100k"):
-        sys.exit(
-            "Set DATABASE_URL to a separate database whose name ends in _100k, "
-            "so your own tickets are left alone."
-        )
-    print(f"Added {fill(int(sys.argv[1])):,} tickets to {name}.")
+    load_dotenv(db.ENV_FILE)
+    try:
+        with db.large_database():
+            db.create_database()
+            print(f"Added {fill(int(sys.argv[1])):,} tickets for /100k.")
+    except db.LargeDatabaseError as error:
+        sys.exit(f"Can't reach Postgres. Start it with: docker compose up -d --wait\n\n{error.__cause__}")

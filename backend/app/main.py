@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -81,6 +81,12 @@ async def http_error(_, exc: StarletteHTTPException) -> JSONResponse:
         status_code=exc.status_code,
         headers=exc.headers,
     )
+
+
+@app.exception_handler(db.LargeDatabaseError)
+async def large_database_error(*_) -> JSONResponse:
+    message = "The 100,000 tickets aren't available. Run make 100k to load them, then try again."
+    return JSONResponse({"error": {"message": message, "fields": {}}}, status_code=503)
 
 
 def _found(ticket: dict | None) -> dict:
@@ -196,15 +202,49 @@ def recent_decisions(limit: Annotated[int, Query(ge=1, le=100)] = 20):
     return db.list_decisions(limit)
 
 
+# The /100k page. It has no routes that change anything, so it is view only.
+large = APIRouter(prefix="/api/100k/tickets")
+
+
+@large.get("", response_model=TicketPage)
+def list_large_tickets(query: Annotated[TicketQuery, Query()]):
+    with db.large_database():
+        return list_tickets(query)
+
+
+@large.get("/counts", response_model=list[TicketCount])
+def count_large_tickets(filters: Annotated[TicketFilters, Query()]):
+    with db.large_database():
+        return count_tickets(filters)
+
+
+@large.get("/{ticket_id}", response_model=Ticket)
+def get_large_ticket(ticket_id: str):
+    with db.large_database():
+        return get_ticket(ticket_id)
+
+
+@large.get("/{ticket_id}/activity", response_model=list[Activity])
+def large_ticket_activity(ticket_id: str):
+    with db.large_database():
+        return ticket_activity(ticket_id)
+
+
+app.include_router(large)
+
+
 # Serve the built React app from the same process, so there is one thing to run.
 if FRONTEND_DIST.is_dir():
 
-    # The app has no link to this page. That keeps it out of the way, but anyone
-    # who knows the address can open it.
+    # The app has no links to these pages. That keeps them out of the way, but
+    # anyone who knows the addresses can open them.
     @app.get("/ai", include_in_schema=False)
     @app.get("/ai/", include_in_schema=False)
     @app.get("/AI", include_in_schema=False)
-    def ai_page():
+    @app.get("/100k", include_in_schema=False)
+    @app.get("/100k/", include_in_schema=False)
+    @app.get("/100K", include_in_schema=False)
+    def separate_page():
         return FileResponse(FRONTEND_DIST / "index.html")
 
     app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True))

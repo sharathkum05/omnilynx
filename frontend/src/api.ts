@@ -150,13 +150,17 @@ async function request<T>(
   return data;
 }
 
+/** The page at /100k reads the same things from a second database. */
+export const isLargePage = /^\/100k\/?$/i.test(location.pathname);
+const TICKETS = isLargePage ? "/100k/tickets" : "/tickets";
+
 export const listTickets = (params: string, signal: AbortSignal) =>
-  request<TicketPage>(`/tickets?${params}`, { signal });
+  request<TicketPage>(`${TICKETS}?${params}`, { signal });
 
 export const ticketCounts = (params: string, signal: AbortSignal) =>
-  request<TicketCount[]>(`/tickets/counts?${params}`, { signal });
+  request<TicketCount[]>(`${TICKETS}/counts?${params}`, { signal });
 
-export const getTicket = (id: string) => request<Ticket>(`/tickets/${encodeURIComponent(id)}`);
+export const getTicket = (id: string) => request<Ticket>(`${TICKETS}/${encodeURIComponent(id)}`);
 
 export const listAgents = () => request<Agent[]>("/agents");
 
@@ -169,7 +173,7 @@ export const updateTicket = (id: string, changes: TicketChanges, agent: string) 
 export const suggestTriage = (id: string) =>
   request<Suggestion>(`/tickets/${id}/suggest`, { method: "POST" });
 
-export const ticketActivity = (id: string) => request<Activity[]>(`/tickets/${id}/activity`);
+export const ticketActivity = (id: string) => request<Activity[]>(`${TICKETS}/${id}/activity`);
 
 export const recentActivity = () => request<Activity[]>("/activity?limit=12");
 

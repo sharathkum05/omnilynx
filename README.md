@@ -46,7 +46,7 @@ Open http://localhost:8000. The first `make run` installs everything, builds the
 - **Already have Postgres 14 or newer?** Skip the `docker compose` line. `make run` creates a database called `ticket_triage` on `localhost`, using your own username. For a different server or login, copy `.env.example` to `.env` and set `DATABASE_URL`.
 - **To start over,** stop the app and delete the database with `docker compose down -v`, or `dropdb ticket_triage` if you use your own Postgres.
 - **To run the tests,** use `make test`. They use their own database, `ticket_triage_test`, because they drop its tables. Set `TEST_DATABASE_URL` to use a different one.
-- **To try 100,000 tickets,** run `make run-large` and open http://localhost:8001. The tickets are made up and go in their own database, `ticket_triage_100k`, so your normal one isn't touched. Making them takes a few seconds the first time.
+- **To try 100,000 tickets,** run `make 100k` and open http://localhost:8000/100k. The tickets are made up and go in their own database, `ticket_triage_100k`, so your normal one isn't touched. Making them takes a few seconds the first time.
 
 **Optional:** to have an LLM set priorities and tags, copy `.env.example` to `.env`, add your key as `OPENAI_API_KEY`, and restart. Without a key, the keyword rules do it.
 
@@ -96,6 +96,7 @@ The database also enforces the allowed statuses and priorities with `CHECK` cons
 | `POST /api/tickets/{id}/comments` | Adds an internal comment |
 | `GET /api/activity?limit=` | Recent activity across all tickets |
 | `GET /api/agents` | The support team |
+| `GET /api/100k/tickets`, and `/counts`, `/{id}` and `/{id}/activity` under it | The same as the four `GET /api/tickets` requests, for the 100,000 made-up tickets |
 | `POST /api/tickets/{id}/suggest` | Suggests a priority and up to 3 tags without saving them |
 | `GET /api/ai` | The LLM's prompt and settings, and whether there is a key |
 | `PUT /api/ai/prompt` | Changes the prompt |
@@ -158,8 +159,9 @@ A ticket's type is always set by rules, in a similar way: something broken, char
 - **No logins.** The team is a fixed list, and the menu at the top of the sidebar chooses who you are working as. That is enough for assignment and history, but anyone can act as anyone.
 - **The customer's message can't be edited.** Agents can fix the subject, but the message stays as the customer wrote it.
 - **Tickets load a page at a time.** The list has numbered pages of 50. Each board column loads 20 cards, or 5 per swimlane, and has a Show more button, because every column has its own length. A page of 50 is about 15 KB; all 100,000 tickets at once would be about 30 MB.
+- **`/100k` shows the list with 100,000 tickets.** The app doesn't link to it, so you have to type the address. It is the same list, reading from a second database on the same server, newest ticket first. The top of the page shows how big the last page was and how long it took. It is view only: its part of the API has no requests that change anything, so the data stays the same for everyone who opens it.
 - **The list and the board page differently.** The list asks for a page by number, so an agent can jump anywhere. The database has to count past the earlier rows, so later pages are slower, and a ticket that arrives meanwhile can shift a row to the next page. The board continues from the last card shown (a cursor), which has neither problem but can only go forward.
-- **The database filters, sorts and counts.** The browser no longer has every ticket, so totals come from their own request. With 100,000 tickets on my laptop, the first page takes about 3 ms in any sort order and the last page takes 11 to 26 ms. The counts take about 10 ms. A search that matches nothing takes about 25 ms, because it reads every ticket.
+- **The database filters, sorts and counts.** The browser no longer has every ticket, so totals come from their own request. With 100,000 tickets on my laptop, the API answers with the first page in about 5 ms in any sort order, and with the last page in 13 to 35 ms. The counts take about 13 ms. A search that matches nothing takes about 28 ms, because it reads every ticket.
 - **The list can't be sorted by tags.** Tags are a list inside one column, so there is no index that would keep that order fast.
 - **The loading spinner always shows when someone opens the link, but not on a quick refresh.** Opening the app in a new tab shows it for at least 1 second. After that, a refresh shows it only when the tickets take longer than 0.3 seconds, because agents refresh often and shouldn't have to wait. The cost is up to a second on the first load. On the hosted app, the server also sends the page itself, so the spinner can't cover the time the server takes to wake up.
 - **Changes show before they are saved.** If a save fails, the ticket goes back to what the server has and a message says so.

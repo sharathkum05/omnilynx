@@ -6,6 +6,8 @@ interface Workspace extends TicketStore {
   agents: Agent[];
   /** ID of the agent using the app. */
   me: string;
+  /** Tickets can be read but not changed. */
+  readOnly: boolean;
   /** Goes up when the agent asks to try loading again. */
   reloads: number;
   open: (ticketId: string) => void;

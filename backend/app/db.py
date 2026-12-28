@@ -14,13 +14,15 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 from psycopg import sql
-from psycopg.conninfo import conninfo_to_dict
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 
 from .schemas import Suggestion, TicketFilters
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 DEFAULT_URL = "postgresql://localhost/ticket_triage"
+# The 100,000 tickets are in a second database on the same server.
+LARGE_SUFFIX = "_100k"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tickets (
@@ -128,8 +130,34 @@ Connection = psycopg.Connection[dict]
 _shared: ContextVar[Connection | None] = ContextVar("shared_connection", default=None)
 
 
+_large: ContextVar[bool] = ContextVar("large_database", default=False)
+
+
 def _url() -> str:
-    return os.environ.get("DATABASE_URL") or DEFAULT_URL
+    url = os.environ.get("DATABASE_URL") or DEFAULT_URL
+    if _large.get():
+        return make_conninfo(url, dbname=conninfo_to_dict(url)["dbname"] + LARGE_SUFFIX)
+    return url
+
+
+class LargeDatabaseError(Exception):
+    pass
+
+
+@contextmanager
+def large_database() -> Iterator[None]:
+    """Everything inside uses the database with 100,000 tickets."""
+    token = _large.set(True)
+    try:
+        yield
+    except (
+        psycopg.OperationalError,  # it doesn't exist, or the server is down
+        psycopg.errors.UndefinedTable,
+        psycopg.errors.UndefinedColumn,  # it was made by an older version
+    ) as error:
+        raise LargeDatabaseError from error
+    finally:
+        _large.reset(token)
 
 
 def create_database() -> None:
@@ -166,6 +194,12 @@ def startup() -> Iterator[None]:
             yield
         finally:
             _shared.reset(token)
+
+
+def tidy() -> None:
+    """Do Postgres's own cleanup now. Until it runs, deep pages of new rows are slow."""
+    with psycopg.connect(_url(), autocommit=True) as conn:  # not allowed in a transaction
+        conn.execute("VACUUM ANALYZE tickets, activity")
 
 
 def _columns(conn: Connection, table: str) -> set[str]:
