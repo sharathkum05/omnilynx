@@ -4,6 +4,8 @@
 
 Two more pages, which the app doesn't link to: [`/100k`](https://ticket-triage-seven.vercel.app/100k) shows the list with 100,000 tickets, and [`/ai`](https://ticket-triage-seven.vercel.app/ai) has the AI prompt and its recent decisions.
 
+**Stretch goal:** I picked the AI priority and tags. Hosting it and handling 100,000 tickets are extras I added so you can click through the app and test it at scale.
+
 ## Stack
 
 | Layer | Technology |
