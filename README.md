@@ -1,4 +1,4 @@
-# Omnilynx coding assessment
+# Omnilynx
 
 **here is the Live demo link:** https://ticket-triage-seven.vercel.app
 
@@ -21,8 +21,8 @@ Two more pages, which the app doesn't link to: [`/100k`](https://ticket-triage-s
 You need Python 3.10+, Node 20.19+ or 22.12+, `make`, and either Docker or your own Postgres 14+.
 
 ```bash
-git clone https://github.com/sharathkum05/omnilynx-coding-assessment.git
-cd omnilynx-coding-assessment
+git clone https://github.com/sharathkum05/omnilynx.git
+cd omnilynx
 docker compose up -d --wait
 make run
 ```
