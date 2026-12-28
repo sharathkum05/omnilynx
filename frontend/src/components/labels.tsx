@@ -7,6 +7,7 @@ import {
   Bars2Icon,
   ChevronDoubleUpIcon,
   ChevronDownIcon,
+  ChevronUpIcon,
   MinusIcon,
 } from "@heroicons/react/20/solid";
 import type { ComponentType, SVGProps } from "react";
@@ -19,6 +20,7 @@ export const STATUS_LABELS: Record<Status, string> = {
 };
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
+  urgent: "Urgent",
   high: "High",
   medium: "Medium",
   low: "Low",
@@ -33,7 +35,8 @@ export const TYPE_LABELS: Record<TicketType, string> = {
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
 const PRIORITY_ICONS: Record<Priority, Icon> = {
-  high: ChevronDoubleUpIcon,
+  urgent: ChevronDoubleUpIcon,
+  high: ChevronUpIcon,
   medium: Bars2Icon,
   low: ChevronDownIcon,
 };

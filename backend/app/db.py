@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     status         TEXT NOT NULL DEFAULT 'open'
                    CHECK (status IN ('open', 'in_progress', 'resolved')),
     priority       TEXT
-                   CHECK (priority IN ('low', 'medium', 'high')),
+                   CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
     tags           TEXT NOT NULL DEFAULT '[]',
     type           TEXT NOT NULL DEFAULT 'request'
                    CHECK (type IN ('incident', 'question', 'request')),
@@ -95,7 +95,8 @@ SORT_COLUMNS = {
     ),
     "priority_rank": (
         "INTEGER",
-        "CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END",
+        "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
+        "WHEN 'low' THEN 3 ELSE 4 END",
     ),
     "subject_key": ("TEXT", "lower(subject)"),
     # "~" comes after every letter, so unassigned tickets are last.
@@ -230,6 +231,21 @@ def init_db() -> None:
                 "SELECT 1 FROM activity "
                 "WHERE activity.ticket_id = tickets.id AND field = 'priority')"
             )
+        # Databases made before the "urgent" level reject it and have no place for
+        # it in the sort order. Dropping the column also drops its indexes, and
+        # the loops below make both again.
+        check = conn.execute(
+            "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint "
+            "WHERE conrelid = 'tickets'::regclass AND conname = 'tickets_priority_check'"
+        ).fetchone()
+        if check and "urgent" not in check["definition"]:
+            conn.execute(
+                "ALTER TABLE tickets DROP CONSTRAINT tickets_priority_check, "
+                "ADD CONSTRAINT tickets_priority_check "
+                "CHECK (priority IN ('low', 'medium', 'high', 'urgent'))"
+            )
+            conn.execute("ALTER TABLE tickets DROP COLUMN IF EXISTS priority_rank")
+            existing.discard("priority_rank")
         for name, (kind, expression) in SORT_COLUMNS.items():
             if name in existing:
                 continue

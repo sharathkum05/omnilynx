@@ -28,7 +28,7 @@ const ICONS: Record<string, ReactNode> = {
   list: <ListBulletIcon {...icon} />,
   mine: <UserCircleIcon {...icon} />,
   unassigned: <UserPlusIcon {...icon} />,
-  high: <ChevronDoubleUpIcon {...icon} />,
+  urgent: <ChevronDoubleUpIcon {...icon} />,
 };
 
 const SEARCH_KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
@@ -55,7 +55,7 @@ export function AppSidebar({ sidebar, view, queue, onView, onQueue, onSearch, on
   const badges: Record<string, number | undefined> = {
     mine: count((row) => row.assignee === me),
     unassigned: count((row) => row.assignee === null),
-    high: count((row) => row.priority === "high"),
+    urgent: count((row) => row.priority === "urgent"),
   };
 
   function select(id: string) {

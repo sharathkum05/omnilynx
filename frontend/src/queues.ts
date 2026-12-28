@@ -14,7 +14,7 @@ const assignedTo = (id: string): Filters => ({ ...UNRESOLVED, assignee: [id] });
 export const mainQueues = (me: string): Queue[] => [
   { id: "mine", title: "Assigned to me", filters: assignedTo(me) },
   { id: "unassigned", title: "Unassigned", filters: assignedTo(UNASSIGNED) },
-  { id: "high", title: "High priority", filters: { ...UNRESOLVED, priority: ["high"] } },
+  { id: "urgent", title: "Urgent", filters: { ...UNRESOLVED, priority: ["urgent"] } },
 ];
 
 /** One queue per person on the team, including the agent using the app. */

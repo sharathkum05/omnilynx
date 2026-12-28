@@ -15,7 +15,7 @@ from pydantic import (
 from .agents import AGENT_IDS
 
 Status = Literal["open", "in_progress", "resolved"]
-Priority = Literal["low", "medium", "high"]
+Priority = Literal["low", "medium", "high", "urgent"]
 TicketType = Literal["incident", "question", "request"]
 
 MAX_TAGS = 10
@@ -25,6 +25,8 @@ MAX_TAG_LENGTH = 30
 def _required(value: str) -> str:
     if not value:
         raise ValueError("This field can't be empty")
+    if "\0" in value:  # Postgres can't store it
+        raise ValueError("This field contains a character that can't be saved")
     return value
 
 

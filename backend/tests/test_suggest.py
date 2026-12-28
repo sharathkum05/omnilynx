@@ -205,13 +205,13 @@ def test_what_is_sent_to_openai(client, llm):
     assert request["store"] is False
     schema = request["text"]["format"]
     assert schema["strict"] is True
-    assert schema["schema"]["properties"]["priority"]["enum"] == ["low", "medium", "high"]
+    assert schema["schema"]["properties"]["priority"]["enum"] == ["low", "medium", "high", "urgent"]
 
 
 def test_the_rules_decide_without_an_api_key(client):
     ticket = create(client)
 
-    assert (ticket["priority"], ticket["tags"]) == ("high", ["billing"])
+    assert (ticket["priority"], ticket["tags"]) == ("urgent", ["billing"])
     decision = last_decision(client)
     assert decision["source"] == "rules"
     assert decision["fallback_reason"] == "No API key is set"
@@ -240,7 +240,7 @@ def test_the_rules_decide_when_the_llm_fails(client, llm, failure, reason):
         setattr(llm, name, value)
     ticket = create(client)
 
-    assert (ticket["priority"], ticket["tags"]) == ("high", ["billing"])
+    assert (ticket["priority"], ticket["tags"]) == ("urgent", ["billing"])
     assert last_decision(client)["fallback_reason"] == reason
     assert len(llm.requests) == 1
 
@@ -248,7 +248,7 @@ def test_the_rules_decide_when_the_llm_fails(client, llm, failure, reason):
 def test_the_rules_decide_when_openai_cannot_be_reached(client, llm, monkeypatch):
     monkeypatch.setenv("OPENAI_BASE_URL", "http://127.0.0.1:9/v1")
 
-    assert create(client)["priority"] == "high"
+    assert create(client)["priority"] == "urgent"
     assert last_decision(client)["fallback_reason"] == "Couldn't reach OpenAI"
 
 
@@ -261,7 +261,7 @@ def test_the_time_limit_covers_the_whole_call(client, llm, monkeypatch, drip):
     started = time.monotonic()
     ticket = create(client)
     assert time.monotonic() - started < 1.5
-    assert (ticket["priority"], ticket["tags"]) == ("high", ["billing"])
+    assert (ticket["priority"], ticket["tags"]) == ("urgent", ["billing"])
     assert last_decision(client)["fallback_reason"] == "No answer within 0.3 seconds"
     assert len(llm.requests) == 1
 
@@ -312,7 +312,7 @@ def test_trying_a_prompt_compares_both_and_saves_nothing(client, llm):
     test = {"subject": "Charged twice", "body": "Please help", "prompt": "A draft"}
     result = client.post("/api/ai/test", json=test).json()
 
-    assert (result["llm"]["priority"], result["rules"]["priority"]) == ("low", "high")
+    assert (result["llm"]["priority"], result["rules"]["priority"]) == ("low", "urgent")
     assert llm.requests[-1]["instructions"].startswith("A draft\n\n")
     assert client.get("/api/ai").json() == before
     assert client.get("/api/tickets").json()["tickets"] == []
@@ -325,7 +325,7 @@ def test_trying_a_prompt_says_why_the_llm_did_not_answer(client):
 
     assert result["llm"] is None
     assert result["fallback_reason"] == "No API key is set"
-    assert result["rules"]["priority"] == "high"
+    assert result["rules"]["priority"] == "urgent"
 
 
 @pytest.mark.parametrize(

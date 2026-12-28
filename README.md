@@ -51,17 +51,37 @@ The columns of `tickets`:
 | `customer_email`, `subject`, `body` | Text, required |
 | `created_at` | UTC time |
 | `status` | `open`, `in_progress` or `resolved` |
-| `priority` | `low`, `medium` or `high`; can be null |
+| `priority` | `low`, `medium`, `high` or `urgent`; can be null |
 | `priority_source` | `llm` or `rules`; null for the samples and after a person changes the priority |
 | `type` | `incident`, `question` or `request` |
 | `assignee` | A team member's ID, or null |
 | `tags` | A JSON list |
 
+## Priority rules
+
+With an OpenAI key, the AI sets a new ticket's priority using these same four definitions. Without a key, or when the AI fails, the app looks for these words in the subject and message:
+
+| Priority | When | Words that trigger it, such as |
+|---|---|---|
+| **Urgent** | Everyone is blocked | outage, site is down, nobody can log in |
+| | Money or data is at risk | charged twice, data loss, security breach |
+| | A deadline is close | production launch, demo this afternoon, by tomorrow |
+| **High** | One customer can't get in or can't pay | can't log in, locked out, payment failed |
+| **Medium** | Part of the product has a problem, or nothing else matches | error, crashes, not working, slow |
+| **Low** | Nothing is wrong, so it can wait | how do I, feedback, feature request, typo |
+
+- **The most severe match wins.** Urgent is checked first and low last, so "feature request" plus "outage" is urgent.
+- **No match means medium,** because the rules don't know and a person should look.
+- **The word "urgent" alone changes nothing.** Anyone can type it, so the ticket has to say what is wrong or what is due.
+- **The rules match words, not meaning.** "This is not an outage" is still urgent. A false alarm costs an agent a moment, but a missed outage costs much more.
+
+An agent can change the priority at any time. The full list is in [`backend/app/priority.py`](backend/app/priority.py).
+
 ## Key decisions
 
 1. **Postgres instead of SQLite.** The app is hosted on Vercel, which has no permanent disk, so a SQLite file there would lose tickets. I use Postgres locally and in the tests too, so what I test is what runs live.
 2. **AI sets the priority, with a hard 5-second limit.** Someone is waiting while the ticket is created, so 5 seconds is the longest I let them wait. If the AI is slow, down or gives an invalid answer, keyword rules set the priority instead. An OpenAI outage never stops a ticket from being created.
-3. **A small, low-cost model: OpenAI's `gpt-6-luna`.** Choosing one of three priorities and a few tags is a simple task, so it doesn't need a large model. In my test, a ticket cost about $0.00004, or roughly 4 cents per 1,000 tickets. The model's name and prices are in one file, so moving to another OpenAI model is a small change.
+3. **A small, low-cost model: OpenAI's `gpt-6-luna`.** Choosing one of four priorities and a few tags is a simple task, so it doesn't need a large model. In my test, a ticket cost about $0.000045, or roughly 4.5 cents per 1,000 tickets. The model's name and prices are in one file, so moving to another OpenAI model is a small change.
 4. **An index for every sort order.** The database does the sorting, not the browser. With 100,000 tickets on my laptop, the first page takes about 5 ms in any order.
 5. **Two kinds of pagination.** The list uses page numbers, so you can jump straight to page 2,000. The board continues from the last card shown (a cursor), so new tickets don't cause repeats or gaps.
 6. **A change and its history are saved together.** Both go in one database transaction, so the history always matches what happened to the ticket.
@@ -69,7 +89,7 @@ The columns of `tickets`:
 
 ## Tradeoffs
 
-1. **Offset vs cursor pagination: I used both.** The list uses offset, so you can jump to any page, but page 2,000 takes up to 35 ms instead of 5 ms. The board uses cursors, which stay fast and don't skip or repeat tickets, but can only move forward.
+1. **Offset vs cursor pagination: I used both.** The list uses offset, so you can jump to any page, but page 2,000 takes about 40 ms instead of 5 ms. The board uses cursors, which stay fast and don't skip or repeat tickets, but can only move forward.
 2. **Fast reads vs fast writes: I chose reads.** A support team opens and sorts lists far more often than it creates tickets, so every sort order has an index. The cost is that each new ticket updates 11 indexes, which take 57 MB against 26 MB of tickets at 100,000.
 3. **Row locks vs version numbers: I chose row locks.** Each update locks its ticket for a moment, so the history is always correct. The cost is that if two people edit the same field, the last save wins with no warning. Version numbers would catch that, but people would have to redo their edit, and conflicts are rare in a team of three.
 4. **Database search vs a search engine: I chose database search.** Even with 100,000 tickets, the slowest search I measured takes about 28 ms, so a tool like Elasticsearch would be one more system to run for little gain. The cost is no typo correction and no ranking by relevance.

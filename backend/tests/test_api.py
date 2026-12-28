@@ -24,7 +24,7 @@ def test_create_assigns_priority_and_defaults(client):
         "subject": "Outage",
         "body": "All down",
         "status": "open",
-        "priority": "high",
+        "priority": "urgent",
         "priority_source": "rules",
         "type": "incident",
         "assignee": None,
@@ -37,7 +37,7 @@ def test_filters_combine(client, make_ticket):
     make_ticket("Outage in Rome", status="resolved")
     make_ticket("Paris office address")
 
-    assert subjects(client, status="open", priority="high", q="paris") == ["Outage in Paris"]
+    assert subjects(client, status="open", priority="urgent", q="paris") == ["Outage in Paris"]
 
 
 def test_search_covers_subject_and_body_and_treats_wildcards_literally(client, make_ticket):
@@ -53,8 +53,9 @@ def test_inbox_order(client, make_ticket):
     make_ticket("Low", priority="low")
     make_ticket("High, waited longest", priority="high")
     make_ticket("High, newer", priority="high")
+    make_ticket("Urgent", priority="urgent")
 
-    assert subjects(client) == ["High, waited longest", "High, newer", "Low", "Resolved"]
+    assert subjects(client) == ["Urgent", "High, waited longest", "High, newer", "Low", "Resolved"]
 
 
 def test_update_changes_only_the_fields_sent(client, make_ticket):
@@ -73,6 +74,7 @@ def test_update_changes_only_the_fields_sent(client, make_ticket):
     [
         ({"subject": "   "}, "subject"),
         ({"body": ""}, "body"),
+        ({"subject": "null \0 character"}, "subject"),  # Postgres can't store it
         ({"customer_email": "not-an-email"}, "customer_email"),
         ({"priority": "low"}, "priority"),  # set by the server, not the caller
     ],
@@ -92,7 +94,7 @@ def test_create_rejects_bad_input(client, changes, field):
         ({"status": "closed"}, "status"),
         ({"status": None}, "status"),
         ({"priority": "critical"}, "priority"),
-        ({"priority": "urgent"}, "priority"),  # merged into "high"; see the README
+        ({"subject": "null \0 character"}, "subject"),
         ({"tags": [""]}, "tags"),
         ({"type": "bug"}, "type"),
         ({"subject": " "}, "subject"),
@@ -134,3 +136,25 @@ def test_seed_runs_once(client):
     seed_if_empty()
     seed_if_empty()
     assert len(db.list_tickets()[0]) == len(SEED_TICKETS) == 20
+
+
+def test_older_databases_learn_the_urgent_level(client, make_ticket):
+    make_ticket("High", priority="high")
+    make_ticket("Low", priority="low")
+    with db.connect() as conn:
+        conn.execute(
+            "ALTER TABLE tickets DROP CONSTRAINT tickets_priority_check, "
+            "ADD CONSTRAINT tickets_priority_check CHECK (priority IN ('low', 'medium', 'high')), "
+            "DROP COLUMN priority_rank"
+        )
+        conn.execute(
+            "ALTER TABLE tickets ADD COLUMN priority_rank INTEGER GENERATED ALWAYS AS "
+            "(CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END) STORED"
+        )
+    db.init_db()
+
+    make_ticket("Urgent", priority="urgent")
+    assert subjects(client) == ["Urgent", "High", "Low"]
+    with db.connect() as conn:
+        rows = conn.execute("SELECT indexname FROM pg_indexes WHERE tablename = 'tickets'")
+        assert set(db.INDEXES) <= {row["indexname"] for row in rows}

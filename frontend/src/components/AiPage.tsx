@@ -324,7 +324,7 @@ function Rules({ settings }: { settings: AiSettings }) {
   return (
     <Section title="Keyword rules">
       <p className="muted">
-        Used when the AI can&rsquo;t answer. Checked from high to low, and the first match wins.
+        Used when the AI can&rsquo;t answer. Checked from urgent to low, and the first match wins.
       </p>
       <ul className="rules">
         {settings.rules.map((rule) => (

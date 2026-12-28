@@ -46,7 +46,7 @@ def test_pages_hold_every_ticket_once_in_order(client, sort, descending):
         ("type", lambda t: t["type"]),
         ("subject", lambda t: t["subject"].lower()),
         ("status", lambda t: ["open", "in_progress", "resolved"].index(t["status"])),
-        ("priority", lambda t: ["high", "medium", "low"].index(t["priority"])),
+        ("priority", lambda t: ["urgent", "high", "medium", "low"].index(t["priority"])),
         ("assignee", lambda t: (t["assignee"] is None, t["assignee"])),
         ("customer", lambda t: t["customer_email"]),
         ("received", lambda t: t["created_at"]),
@@ -75,7 +75,7 @@ def test_changes_between_pages_do_not_repeat_or_skip_tickets(client):
 
     # One ticket leaves the first page and a new one joins it.
     client.patch(f"/api/tickets/{first['tickets'][0]['id']}", json={"status": "resolved"})
-    db.create_ticket("new@acme.com", "Old outage", "Down", "high", created_at="2020-01-01T00:00:00Z")
+    db.create_ticket("new@acme.com", "Old outage", "Down", "urgent", created_at="2020-01-01T00:00:00Z")
 
     second = client.get("/api/tickets", params={"limit": 5, "cursor": first["next_cursor"]}).json()
     assert ids(second["tickets"]) == ids(before)[5:10]

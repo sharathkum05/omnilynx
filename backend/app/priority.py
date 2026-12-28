@@ -1,29 +1,31 @@
 """Keyword rules that give a new ticket its priority and type.
 
-- high: the customer can't use the product at all, money or data is at risk, or
-  a deadline such as a launch is close
+- urgent: everyone is blocked, money or data is at risk, or a deadline is close
+- high: one customer is blocked, because they can't get in or can't pay
 - medium: part of the product has a problem, or nothing below matches
 - low: nothing is wrong, so it can wait
 
 Levels are checked from most to least severe and the first match wins, so a
-ticket mentioning both "outage" and "feature request" is high.
+ticket mentioning both "outage" and "feature request" is urgent.
 """
 
 import re
 
-SERIOUS = [
-    # Nobody can use it
+_CANT = r"(can't|cannot|can not|couldn't|unable to)"
+_EVERYONE = r"(everyone|everybody|all (of )?(our |the |my )?(users|customers|staff)|(our|the|my) (whole|entire) (team|company|office))"
+
+EVERYONE_BLOCKED = [
     r"outage",
-    r"(site|service|system|server|app|api|everything) (is |are )?(completely )?down",
-    # This customer can't get in
-    r"(can't|cannot|can not|unable to) (log ?in|sign ?in|access)",
-    r"locked out",
-    # Money
-    r"(charged|billed) (me |us )?(twice|two times|multiple times)",
+    r"(site|website|service|system|server|app|api|everything) (is |are |has been |have been |went )?(still |completely |currently )?down",
+    r"everything (is |has )?(broken|stopped working)",
+    rf"(broken|down|not working|unavailable|blocked) for {_EVERYONE}",
+    r"(nobody|no one|none of us) can (log ?in|sign ?in|access|open|load|use)",
+]
+
+MONEY_OR_DATA = [
+    r"(charged|billed) (me |us |my card |our card )?(twice|(two|three|four|multiple|several|[2-9]) times)",
     r"double[- ](charged|billed|payment)",
     r"duplicate (payment|charge|bill|invoice)s?",
-    r"payment (has )?failed",
-    # Data and security
     r"data loss",
     r"lost (all )?(my|our) (data|files)",
     r"(data|files) (have |has )?(all )?disappeared",
@@ -38,6 +40,7 @@ TIME_SENSITIVE = [
     r"we (launch|are launching|need to launch|release|are releasing|need to release)",
     r"we're (launching|releasing)",
     r"launch(es|ing)? (is )?(today|tonight|tomorrow|this week|next week)",
+    r"(demo|meeting|presentation|event) (is )?(today|tonight|tomorrow|this (morning|afternoon|evening))",
     r"(go|goes|going) live",
     r"go-live",
     r"deadline",
@@ -45,18 +48,25 @@ TIME_SENSITIVE = [
     r"time[- ]sensitive",
 ]
 
+ONE_CUSTOMER_BLOCKED = [
+    rf"{_CANT} (log ?in(to)?|sign ?in(to)?)",
+    rf"{_CANT} access (anything|(my|our|the) (account|workspace|app|site|service))",
+    r"locked out",
+    r"(payment|card) (has |was |is |has been )?(failed|declined)",
+]
+
+PART_BROKEN = [
+    r"errors?",
+    r"crash(es|ed|ing)?",
+    r"(not|isn't|stopped) working",
+    r"broken",
+    r"slow",
+]
+
 PRIORITY_RULES: list[tuple[str, list[str]]] = [
-    ("high", [*SERIOUS, *TIME_SENSITIVE]),
-    (
-        "medium",
-        [
-            r"errors?",
-            r"crash(es|ed|ing)?",
-            r"(not|isn't|stopped) working",
-            r"broken",
-            r"slow",
-        ],
-    ),
+    ("urgent", [*EVERYONE_BLOCKED, *MONEY_OR_DATA, *TIME_SENSITIVE]),
+    ("high", ONE_CUSTOMER_BLOCKED),
+    ("medium", PART_BROKEN),
     (
         "low",
         [
@@ -73,19 +83,24 @@ PRIORITY_RULES: list[tuple[str, list[str]]] = [
 # The rules in words, for the /ai page. A test checks every example against them.
 RULE_SUMMARY = [
     {
-        "priority": "high",
-        "when": "The customer can't use the product at all",
-        "examples": ["outage", "site is down", "can't log in", "locked out"],
+        "priority": "urgent",
+        "when": "Everyone is blocked",
+        "examples": ["outage", "site is down", "nobody can log in", "broken for everyone"],
     },
     {
-        "priority": "high",
+        "priority": "urgent",
         "when": "Money or data is at risk",
-        "examples": ["charged twice", "payment failed", "data loss", "security breach", "hacked"],
+        "examples": ["charged twice", "duplicate payment", "data loss", "security breach", "hacked"],
+    },
+    {
+        "priority": "urgent",
+        "when": "A deadline is close",
+        "examples": ["production launch", "go live", "demo this afternoon", "by tomorrow", "deadline"],
     },
     {
         "priority": "high",
-        "when": "A deadline is close",
-        "examples": ["production launch", "go live", "deadline", "by tomorrow", "time-sensitive"],
+        "when": "One customer can't get in or can't pay",
+        "examples": ["can't log in", "locked out", "can't access my account", "payment failed"],
     },
     {
         "priority": "medium",
@@ -108,8 +123,11 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (
         "incident",
         [
-            *SERIOUS,  # but not a deadline, which isn't a fault
-            *PRIORITY_RULES[1][1],  # medium: part of the product has a problem
+            # Not TIME_SENSITIVE: a close deadline isn't a fault.
+            *EVERYONE_BLOCKED,
+            *MONEY_OR_DATA,
+            *ONE_CUSTOMER_BLOCKED,
+            *PART_BROKEN,
             r"declined",
             r"disappeared",
         ],
@@ -122,7 +140,7 @@ DEFAULT_TYPE = "request"
 # Used only when the LLM can't suggest tags.
 TAG_RULES: list[tuple[str, list[str]]] = [
     ("security", [r"security", r"hacked", r"phishing"]),
-    ("outage", [r"outage", r"(is|are) down"]),
+    ("outage", [r"outage", r"(is|are|been|went) down"]),
     ("billing", [r"charged", r"billed", r"invoices?", r"payments?", r"refunds?"]),
     ("login", [r"log ?in", r"sign ?in", r"passwords?", r"locked out"]),
     ("bug", [r"errors?", r"crash(es|ed|ing)?", r"broken", r"not working"]),
