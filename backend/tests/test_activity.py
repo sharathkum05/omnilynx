@@ -20,15 +20,15 @@ def test_history_records_who_changed_what(client, make_ticket):
     client.patch(
         f"/api/tickets/{ticket['id']}",
         json={"status": "in_progress", "priority": ticket["priority"], "tags": ["a", "b"]},
-        headers={"X-Agent": "boris"},
+        headers={"X-Agent": "jack"},
     )
 
     *changes, created = activity(client, ticket["id"])
     assert created["kind"] == "created"
     # The priority was sent but didn't change, so it isn't in the history.
     assert {(c["actor"], c["field"], c["old_value"], c["new_value"]) for c in changes} == {
-        ("boris", "status", "open", "in_progress"),
-        ("boris", "tags", None, "a, b"),
+        ("jack", "status", "open", "in_progress"),
+        ("jack", "tags", None, "a, b"),
     }
 
 
