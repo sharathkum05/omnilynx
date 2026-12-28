@@ -16,7 +16,7 @@ Two more pages, which the app doesn't link to: [`/100k`](https://ticket-triage-s
 | Tests | pytest, on a real Postgres database |
 | Hosting | Vercel for the app, Neon for Postgres |
 
-## Run it
+## Steps to run it
 
 You need Python 3.10+, Node 20.19+ or 22.12+, `make`, and either Docker or your own Postgres 14+.
 
