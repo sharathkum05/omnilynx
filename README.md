@@ -106,7 +106,7 @@ An agent can change the priority at any time. The full list is in [`backend/app/
 
 ## Time spent
 
-Around 3 to 4 hours.
+Around 2 to 3 hours.
 
 ## Where I used AI tools
 
