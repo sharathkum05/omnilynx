@@ -35,6 +35,7 @@ export function App() {
   const [chosenQueue, setChosenQueue] = useState<string>();
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [creating, setCreating] = useState(false);
+  const [createdId, setCreatedId] = useState<string>();
   const [searching, setSearching] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const sidebar = useSidebar();
@@ -201,13 +202,22 @@ export function App() {
         </div>
 
         {openTicket && (
-          <TicketDialog key={openTicket.id} ticket={openTicket} onClose={() => go(view)} />
+          <TicketDialog
+            key={openTicket.id}
+            ticket={openTicket}
+            justCreated={openTicket.id === createdId}
+            onClose={() => {
+              setCreatedId(undefined);
+              go(view);
+            }}
+          />
         )}
         {creating && (
           <CreateDialog
             onCancel={() => setCreating(false)}
             onCreated={(ticket) => {
               setCreating(false);
+              setCreatedId(ticket.id);
               store.add(ticket);
               open(ticket.id);
             }}

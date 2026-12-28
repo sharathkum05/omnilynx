@@ -76,7 +76,12 @@ export function useTicketStore(me: string, notify: (message: string) => void): T
         return left === 0;
       };
 
-      replace(id, (current = ticket) => ({ ...current, ...changes }));
+      replace(id, (current = ticket) => {
+        const next = { ...current, ...changes };
+        // The server does the same. This is so the label doesn't wait for it.
+        if (next.priority !== current.priority) next.priority_source = null;
+        return next;
+      });
       pending.current.set(id, (pending.current.get(id) ?? 0) + 1);
       const save = queue.current.then(async () => {
         try {

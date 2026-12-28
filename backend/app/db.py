@@ -36,7 +36,10 @@ CREATE TABLE IF NOT EXISTS tickets (
     tags           TEXT NOT NULL DEFAULT '[]',
     type           TEXT NOT NULL DEFAULT 'request'
                    CHECK (type IN ('incident', 'question', 'request')),
-    assignee       TEXT
+    assignee       TEXT,
+    -- What set the priority. Null once a person picks another one.
+    priority_source TEXT
+                   CHECK (priority_source IN ('llm', 'rules'))
 );
 
 -- Comments and field changes share a table because they are read as one timeline.
@@ -77,7 +80,8 @@ STARTUP_LOCK_ID = 7_314_021
 UPDATABLE = {"subject", "status", "priority", "type", "assignee", "tags"}
 
 COLUMNS = (
-    "id, customer_email, subject, body, created_at, status, priority, tags, type, assignee"
+    "id, customer_email, subject, body, created_at, status, priority, priority_source, tags, "
+    "type, assignee"
 )
 
 # Computed by the database, so that every sort order can use an index.
@@ -180,6 +184,18 @@ def init_db() -> None:
         if "cost_usd" not in _columns(conn, "decisions"):
             conn.execute("ALTER TABLE decisions ADD COLUMN cost_usd DOUBLE PRECISION")
         existing = _columns(conn, "tickets")
+        # The same for databases made before tickets showed what set their priority.
+        if "priority_source" not in existing:
+            conn.execute(
+                "ALTER TABLE tickets ADD COLUMN priority_source TEXT "
+                "CHECK (priority_source IN ('llm', 'rules'))"
+            )
+            conn.execute(
+                "UPDATE tickets SET priority_source = decisions.source FROM decisions "
+                "WHERE decisions.ticket_id = tickets.id AND NOT EXISTS ("
+                "SELECT 1 FROM activity "
+                "WHERE activity.ticket_id = tickets.id AND field = 'priority')"
+            )
         for name, (kind, expression) in SORT_COLUMNS.items():
             if name in existing:
                 continue
@@ -371,8 +387,8 @@ def create_ticket(
             f"""
             INSERT INTO tickets
                 (customer_email, subject, body, created_at, status, priority, tags,
-                 type, assignee)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 type, assignee, priority_source)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING {COLUMNS}
             """,
             (
@@ -385,6 +401,7 @@ def create_ticket(
                 json.dumps(tags or []),
                 type,
                 assignee,
+                decision.source if decision else None,
             ),
         ).fetchone()
         _log(conn, row["id"], "created", None, created_at)
@@ -415,7 +432,14 @@ def update_ticket(ticket_id: str, changes: dict, actor: str | None = None) -> di
     values = {**changes}
     if "tags" in values:
         values["tags"] = json.dumps(values["tags"])
-    assignments = ", ".join(f"{column} = %s" for column in values)
+    assignments = [f"{column} = %s" for column in values]
+    params = [*values.values()]
+    if "priority" in values:
+        # A person has picked another priority, so AI or the rules no longer set it.
+        assignments.append(
+            "priority_source = CASE WHEN priority = %s THEN priority_source END"
+        )
+        params.append(values["priority"])
     row_id = parse_id(ticket_id)
     with connect() as conn:
         # Lock the row before reading it, so the recorded old values are right.
@@ -425,8 +449,8 @@ def update_ticket(ticket_id: str, changes: dict, actor: str | None = None) -> di
         if before is None:
             return None
         after = conn.execute(
-            f"UPDATE tickets SET {assignments} WHERE id = %s RETURNING {COLUMNS}",
-            (*values.values(), row_id),
+            f"UPDATE tickets SET {', '.join(assignments)} WHERE id = %s RETURNING {COLUMNS}",
+            (*params, row_id),
         ).fetchone()
         now = _now()
         for field in values:

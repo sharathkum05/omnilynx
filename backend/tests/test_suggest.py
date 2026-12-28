@@ -147,6 +147,21 @@ def test_an_answer_without_token_counts_is_still_used(client, llm):
     assert last_decision(client)["cost_usd"] is None
 
 
+def test_older_tickets_learn_what_set_their_priority(client, llm):
+    untouched, changed = create(client)["id"], create(client)["id"]
+    client.patch(f"/api/tickets/{changed}", json={"priority": "high"})
+    llm.status = 500
+    from_rules = create(client)["id"]
+    with db.connect() as conn:
+        conn.execute("ALTER TABLE tickets DROP COLUMN priority_source")
+    db.init_db()
+    db.create_ticket("jane@acme.com", "Sample", "Loaded without a decision", "low")
+
+    tickets = client.get("/api/tickets").json()["tickets"]
+    sources = {ticket["id"]: ticket["priority_source"] for ticket in tickets}
+    assert sources == {untouched: "llm", changed: None, from_rules: "rules", "t_004": None}
+
+
 def test_costs_can_be_saved_in_an_older_database(client, llm):
     with db.connect() as conn:
         conn.execute("ALTER TABLE decisions DROP COLUMN cost_usd")
@@ -163,6 +178,20 @@ def test_costs_can_be_saved_in_an_older_database(client, llm):
     create(client)
     costs = [decision["cost_usd"] for decision in client.get("/api/ai/decisions").json()]
     assert costs == [0.00004, None]
+
+
+def test_a_ticket_says_what_set_its_priority_until_a_person_changes_it(client, llm):
+    ticket = create(client)
+    url = f"/api/tickets/{ticket['id']}"
+    assert (ticket["priority"], ticket["priority_source"]) == ("low", "llm")
+
+    # Picking the same priority, or changing something else, isn't a new choice.
+    assert client.patch(url, json={"priority": "low"}).json()["priority_source"] == "llm"
+    assert client.patch(url, json={"status": "resolved"}).json()["priority_source"] == "llm"
+
+    assert client.patch(url, json={"priority": "high"}).json()["priority_source"] is None
+    assert client.patch(url, json={"priority": "low"}).json()["priority_source"] is None
+    assert client.get("/api/tickets").json()["tickets"][0]["priority_source"] is None
 
 
 def test_what_is_sent_to_openai(client, llm):

@@ -21,6 +21,8 @@ export interface Ticket {
   created_at: string;
   status: Status;
   priority: Priority | null;
+  /** What set the priority. Null once a person picks another one. */
+  priority_source: "llm" | "rules" | null;
   type: TicketType;
   /** An agent's ID, or null when unassigned. */
   assignee: string | null;

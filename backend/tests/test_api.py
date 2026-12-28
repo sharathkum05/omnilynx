@@ -25,6 +25,7 @@ def test_create_assigns_priority_and_defaults(client):
         "body": "All down",
         "status": "open",
         "priority": "high",
+        "priority_source": "rules",
         "type": "incident",
         "assignee": None,
         "tags": ["outage"],

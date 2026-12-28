@@ -90,8 +90,18 @@ export function CreateDialog({ onCreated, onCancel }: Props) {
                 <textarea rows={7} {...field("body")} />
                 {fieldError("body")}
 
-                <p className="muted">
-                  The priority, type and tags are set automatically from the subject and message.
+                <p className="muted" role="status">
+                  {saving ? (
+                    <span className="ai-wait">
+                      <span className="luma-spin small" aria-hidden>
+                        <span />
+                        <span />
+                      </span>
+                      AI is reading the ticket and setting the priority…
+                    </span>
+                  ) : (
+                    "The priority, type and tags are set automatically from the subject and message."
+                  )}
                 </p>
               </div>
 

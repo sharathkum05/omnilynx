@@ -22,7 +22,14 @@ import { Avatar } from "./ui/Avatar";
 // Unsent comments, so closing a ticket by accident doesn't lose one.
 const drafts = new Map<string, string>();
 
-export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
+interface Props {
+  ticket: Ticket;
+  /** Fades in what was set automatically, so it's noticed. */
+  justCreated: boolean;
+  onClose: () => void;
+}
+
+export function TicketDialog({ ticket, justCreated, onClose }: Props) {
   const { me, update } = useWorkspace();
   const [copied, setCopied] = useState(false);
   const returnFocus = useReturnFocus();
@@ -38,7 +45,7 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
           <Dialog.Content
-            className="dialog ticket-dialog"
+            className={`dialog ticket-dialog ${justCreated ? "just-created" : ""}`}
             aria-describedby={undefined}
             // Focus the window itself, not the first button in it.
             onOpenAutoFocus={(event) => {
@@ -101,6 +108,11 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
                   </Detail>
                   <Detail name="Priority">
                     <PriorityPicker ticket={ticket} />
+                    {ticket.priority_source && (
+                      <p className="set-by">
+                        {ticket.priority_source === "llm" ? "Set by AI" : "Set by keyword rules"}
+                      </p>
+                    )}
                   </Detail>
                   <Detail name="Type">
                     <TypePicker ticket={ticket} />

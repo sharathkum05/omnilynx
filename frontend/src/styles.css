@@ -1254,6 +1254,11 @@ td button:focus-visible {
     animation: slide-in 200ms ease-out;
   }
 
+  /* After the window has opened, or the fade would be missed. */
+  .just-created :is(button[aria-label^="Priority"], .set-by, .tag) {
+    animation: fade 450ms 200ms ease-out both;
+  }
+
   @keyframes fade {
     from {
       opacity: 0;
@@ -1345,6 +1350,29 @@ td button:focus-visible {
 .create > .muted {
   margin-top: 12px;
   font-size: 13px;
+}
+
+/* Without an API key the ticket is saved almost at once, and this never shows. */
+.ai-wait {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--ink);
+  animation: appear 1ms 200ms both;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* The loading spinner from index.html. */
+.luma-spin.small {
+  --size: 18px;
+  --gap: 9px;
+  --stroke: 2px;
+  flex: none;
 }
 
 textarea {
@@ -1490,6 +1518,12 @@ button.subject-button {
   display: block;
   margin-left: 8px;
   font-size: 13px;
+}
+
+.set-by {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .ticket-side .plain {

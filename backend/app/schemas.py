@@ -135,6 +135,8 @@ class Ticket(BaseModel):
     created_at: str
     status: Status
     priority: Priority | None
+    # What set the priority. Null once a person picks another one.
+    priority_source: Literal["llm", "rules"] | None
     type: TicketType
     assignee: str | None
     tags: list[str]

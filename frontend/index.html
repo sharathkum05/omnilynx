@@ -37,19 +37,22 @@
 
       .luma-spin {
         position: relative;
-        width: 65px;
-        height: 65px;
+        --size: 65px;
+        --gap: 35px;
+        --stroke: 3px;
+        width: var(--size);
+        height: var(--size);
       }
 
       .luma-spin span {
         position: absolute;
-        inset: 0 35px 35px 0;
+        inset: 0 var(--gap) var(--gap) 0;
         border-radius: 50px;
-        box-shadow: inset 0 0 0 3px #171717;
+        box-shadow: inset 0 0 0 var(--stroke) #171717;
       }
 
       .luma-spin span + span {
-        inset: 35px 0 0 35px;
+        inset: var(--gap) 0 0 var(--gap);
       }
 
       #preloader.failed .luma-spin {
@@ -79,28 +82,28 @@
       @keyframes luma-spin {
         0%,
         100% {
-          inset: 0 35px 35px 0;
+          inset: 0 var(--gap) var(--gap) 0;
         }
         12.5% {
-          inset: 0 35px 0 0;
+          inset: 0 var(--gap) 0 0;
         }
         25% {
-          inset: 35px 35px 0 0;
+          inset: var(--gap) var(--gap) 0 0;
         }
         37.5% {
-          inset: 35px 0 0 0;
+          inset: var(--gap) 0 0 0;
         }
         50% {
-          inset: 35px 0 0 35px;
+          inset: var(--gap) 0 0 var(--gap);
         }
         62.5% {
-          inset: 0 0 0 35px;
+          inset: 0 0 0 var(--gap);
         }
         75% {
-          inset: 0 0 35px 35px;
+          inset: 0 0 var(--gap) var(--gap);
         }
         87.5% {
-          inset: 0 0 35px 0;
+          inset: 0 0 var(--gap) 0;
         }
       }
     </style>

@@ -70,6 +70,7 @@ There are four tables. `tickets` holds the current state:
 | `created_at` | UTC, ISO 8601 |
 | `status` | `open`, `in_progress` or `resolved` |
 | `priority` | `low`, `medium` or `high`; can be null, as in the brief |
+| `priority_source` | `llm` or `rules`, whichever set the priority; null for the samples and once an agent picks another priority |
 | `tags` | JSON array of strings |
 | `type` | `incident`, `question` or `request` |
 | `assignee` | An agent's ID, or null |
@@ -177,6 +178,7 @@ This is the stretch goal I picked. When a ticket is created, the backend asks Op
 2. The model answers in a fixed format, where the priority can only be `low`, `medium` or `high`.
 3. The backend checks the answer again and saves the ticket. The model never touches the database.
 4. With no key, an error, a slow answer or an invalid one, the backend uses the [priority rules](#priority-rules) instead. The ticket is created either way.
+5. The ticket says **Set by AI** or **Set by keyword rules** under its priority, until an agent picks another one.
 
 The code is in [`suggest.py`](backend/app/suggest.py). In a ticket, **Suggest priority and tags** runs the same steps again, for example after the subject changes, and saves nothing until the agent clicks Apply.
 
